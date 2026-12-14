@@ -17,7 +17,7 @@ import {
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "bun:test";
-import createCodemodeExtension, { createCodemodeWithDataExtension } from "@/codemode/index.ts";
+import { createCodemodeWithDataExtension } from "@/codemode/index.ts";
 import {
   createBuiltinCodemodeExtension,
   loadPackageExtensions,
@@ -41,7 +41,9 @@ afterEach(() => {
 async function createCodemodeOnlySession(
   cwd: string,
   agentDir: string,
-  extensionFactory: ExtensionFactory = createCodemodeExtension,
+  extensionFactory: ExtensionFactory = createCodemodeWithDataExtension({
+    configPath: join(agentDir, "codemode.json"),
+  }),
 ) {
   const settingsManager = SettingsManager.inMemory({
     defaultTools: ["+codemode"],
@@ -254,7 +256,7 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
       expect(seenPrompts[0]).toContain("### `bash`");
       expect(seenPrompts[0]).not.toContain("### `edit`");
       expect(seenPrompts[0]).not.toContain("### `write`");
-      expect(seenPrompts[0]).toContain("- fs: File writing and editing\n  edit, write");
+      expect(seenPrompts[0]).toContain("- fs: File writing and editing\n  - edit, write");
 
       expect(readFileSync(join(cwd, "collapsed.txt"), "utf8")).toBe("from-collapsed-ns");
 
