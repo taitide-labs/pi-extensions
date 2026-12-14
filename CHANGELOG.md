@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/taitide-labs/pi-extensions/compare/v0.3.0...v0.3.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **codemode:** 优化兜底命名空间命名与目录引导文案 ([#13](https://github.com/taitide-labs/pi-extensions/issues/13)) ([06884f3](https://github.com/taitide-labs/pi-extensions/commit/06884f34138c2489fcd2164a2c87a1d262978737))
+* **codemode:** 将命名空间下的工具名改为二级列表格式 ([#11](https://github.com/taitide-labs/pi-extensions/issues/11)) ([2f6f0da](https://github.com/taitide-labs/pi-extensions/commit/2f6f0da454a702bd54d17729e3db01b987e73509))
+
 ## [0.3.0](https://github.com/taitide-labs/pi-extensions/compare/v0.2.0...v0.3.0) (2026-12-14)
 
 
