@@ -1,0 +1,8 @@
+id: no-console-in-extensions
+language: typescript
+severity: error
+message: "禁止在扩展源码中直接调用 console；请通过返回值、异常或 pi UI 通知输出信息"
+files:
+  - "extensions/**/*.ts"
+rule:
+  pattern: console.$METHOD($$$ARGS)

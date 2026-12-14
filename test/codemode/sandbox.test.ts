@@ -1,0 +1,227 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+  getCurrentSystemPrompt,
+  getCurrentTools,
+  type TranscriptContext,
+} from "@earendil-works/pi-ai";
+import { registerFauxProvider } from "@earendil-works/pi-ai/compat";
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  SessionManager,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
+import { afterEach, describe, expect, it } from "bun:test";
+import createCodemodeExtension from "@/codemode/index.ts";
+
+const tempDirs: string[] = [];
+
+function createTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "pi-codemode-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function createCodemodeOnlySession(cwd: string, agentDir: string) {
+  const settingsManager = SettingsManager.inMemory({
+    defaultTools: ["+codemode"],
+    codemode: { mode: "only", inlineBudget: 0 },
+  });
+  const resourceLoader = new DefaultResourceLoader({
+    cwd,
+    agentDir,
+    settingsManager,
+    noExtensions: true,
+    noSkills: true,
+    noPromptTemplates: true,
+    noThemes: true,
+    extensionFactories: [createCodemodeExtension],
+  });
+  await resourceLoader.reload();
+
+  const provider = registerFauxProvider({
+    models: [{ id: "faux-model", name: "Faux Model" }],
+  });
+
+  const model = provider.getModel();
+  const { session } = await createAgentSession({
+    cwd,
+    agentDir,
+    model,
+    thinkingLevel: "off",
+    resourceLoader,
+    sessionManager: SessionManager.inMemory(cwd),
+    settingsManager,
+  });
+  session.modelRuntime.registerProvider(model.provider, {
+    baseUrl: model.baseUrl,
+    apiKey: "faux-key",
+    api: provider.api,
+    models: provider.models.map((registeredModel) => ({
+      id: registeredModel.id,
+      name: registeredModel.name,
+      api: registeredModel.api,
+      reasoning: registeredModel.reasoning,
+      input: registeredModel.input,
+      cost: registeredModel.cost,
+      contextWindow: registeredModel.contextWindow,
+      maxTokens: registeredModel.maxTokens,
+      baseUrl: registeredModel.baseUrl,
+    })),
+  });
+  await session.modelRuntime.setRuntimeApiKey(model.provider, "faux-key");
+
+  return { session, provider };
+}
+
+describe("codemode extension end-to-end in QuickJS sandbox", () => {
+  it("exposes only codemode to the model and writes unescaped multiline files via data", async () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const { session, provider } = await createCodemodeOnlySession(cwd, agentDir);
+
+    const seenTools: string[][] = [];
+    const seenPrompts: string[] = [];
+
+    const complexFileContent = [
+      "export const template = `hello ${name}\\n\\t\"double\" 'single'`;",
+      "export const pattern = /\\d+\\s+\\\\foo/g;",
+      "export const lineSep = 'line1\u2028line2\u2029line3';",
+      "",
+    ].join("\n");
+
+    let turn = 0;
+    provider.setResponses([
+      (context: TranscriptContext) => {
+        seenTools.push((getCurrentTools(context.messages) ?? []).map((t) => t.name));
+        seenPrompts.push(getCurrentSystemPrompt(context.messages) ?? "");
+        turn += 1;
+        return fauxAssistantMessage([
+          fauxToolCall("codemode", {
+            code: [
+              '// @options: {"max_output_tokens": 2000}',
+              "await tools.write({ path: data.path, content: data.content });",
+              "const written = await tools.read({ path: data.path });",
+              "return { matched: written === data.content, length: written.length };",
+            ].join("\n"),
+            data: {
+              path: "nested/output.ts",
+              content: complexFileContent,
+            },
+          }),
+        ]);
+      },
+      () => {
+        turn += 1;
+        return fauxAssistantMessage("done");
+      },
+    ]);
+
+    try {
+      await session.prompt("write the file");
+
+      expect(turn).toBe(2);
+      expect(seenTools[0]).toEqual(["codemode"]);
+      expect(seenPrompts[0]).toContain("<codemode>");
+      expect(seenPrompts[0]).toContain("### `write`");
+      expect(seenPrompts[0]).toContain("### `read`");
+      expect(seenPrompts[0]).toContain("### `edit`");
+      expect(seenPrompts[0]).toContain("### `bash`");
+
+      const diskContent = readFileSync(join(cwd, "nested/output.ts"), "utf8");
+      expect(diskContent).toBe(complexFileContent);
+
+      const toolResult = session.messages.find((m) => m.role === "toolResult");
+      expect(toolResult).toBeDefined();
+      if (toolResult && toolResult.role === "toolResult") {
+        const text = toolResult.content
+          .filter((b) => b.type === "text")
+          .map((b) => b.text)
+          .join("\n");
+        expect(text).toContain("Script completed");
+        expect(text).toContain('{"matched":true,"length":145}');
+      }
+    } finally {
+      session.dispose();
+      provider.unregister();
+    }
+  });
+
+  it("keeps data defined as undefined when omitted in a codemode call", async () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const { session, provider } = await createCodemodeOnlySession(cwd, agentDir);
+
+    provider.setResponses([
+      fauxAssistantMessage([
+        fauxToolCall("codemode", {
+          code: "return { type: typeof data, isUndefined: data === undefined };",
+        }),
+      ]),
+      fauxAssistantMessage("done"),
+    ]);
+
+    try {
+      await session.prompt("check data");
+
+      const toolResult = session.messages.find((m) => m.role === "toolResult");
+      expect(toolResult).toBeDefined();
+      if (toolResult && toolResult.role === "toolResult") {
+        const text = toolResult.content
+          .filter((b) => b.type === "text")
+          .map((b) => b.text)
+          .join("\n");
+        expect(text).toContain("Script completed");
+        expect(text).toContain('{"type":"undefined","isUndefined":true}');
+      }
+    } finally {
+      session.dispose();
+      provider.unregister();
+    }
+  });
+
+  it("replaces built-in codemode when loaded via DefaultResourceLoader package path", async () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const settingsManager = SettingsManager.inMemory({
+      defaultTools: ["+codemode"],
+      codemode: { mode: "only", inlineBudget: 0 },
+    });
+    const resourceLoader = new DefaultResourceLoader({
+      cwd,
+      agentDir,
+      settingsManager,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      additionalExtensionPaths: [join(process.cwd(), "extensions/codemode/index.ts")],
+    });
+    await resourceLoader.reload();
+
+    const loaded = resourceLoader.getExtensions();
+    expect(loaded.errors).toEqual([]);
+    const codemodeExtensions = loaded.extensions.filter((ext) => ext.tools.has("codemode"));
+    expect(codemodeExtensions).toHaveLength(1);
+    const codemodeExtension = loaded.extensions.find((ext) => ext.tools.has("codemode"));
+    expect(codemodeExtension).toBeDefined();
+    const registered = codemodeExtension?.tools.get("codemode");
+    expect(registered).toBeDefined();
+    if (!registered) {
+      throw new Error("Expected codemode tool registration");
+    }
+    expect(registered.definition.constrainedSampling).toBe(false);
+    expect(
+      (registered.definition.parameters as { properties: Record<string, unknown> }).properties.data,
+    ).toBeDefined();
+  });
+});

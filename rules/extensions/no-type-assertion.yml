@@ -1,0 +1,8 @@
+id: no-type-assertion
+language: typescript
+severity: error
+message: "禁止在扩展源码中使用 as 类型强转；请使用泛型参数、类型守卫或 Schema 推断确保类型安全"
+files:
+  - "extensions/**/*.ts"
+rule:
+  kind: as_expression
