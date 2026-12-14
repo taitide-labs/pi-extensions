@@ -69,7 +69,7 @@ jobs:
         run: |
           pkg_name=$(jq -r '.name | split("/")[-1]' package.json)
           mkdir -p artifacts
-          mise x -- bun pm pack --destination artifacts --filename "${pkg_name}-${TAG}.tgz"
+          mise x -- bun pm pack --filename "artifacts/${pkg_name}-${TAG}.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
