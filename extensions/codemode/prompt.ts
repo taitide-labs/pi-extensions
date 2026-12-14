@@ -4,7 +4,7 @@ const NATIVE_RAW_INPUT_LEAD =
   "Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence).";
 
 const CODEMODE_DATA_LEAD =
-  "Run JavaScript in a sandbox: `code` is the raw body of an async function (no code fence). Top-level `const data` is always bound to `data`—keep `code` for logic and pass raw strings, tool arguments, or structured payloads in `data` (e.g. file text, shell/SQL/JSON inputs, backticks/`${...}`) to avoid JS-level escaping inside `code`.";
+  "Run JavaScript in a sandbox: `code` is the raw body of an async function (no code fence). Top-level `const data` is always bound to `data`—keep `code` for logic, and pass raw strings or payloads containing them (e.g. file contents, patches, shell commands, regexes, or text with backticks/`${...}`/backslashes) in `data` instead of JS string or template literals to avoid escaping in `code`.";
 
 const NATIVE_OPTIONS_PHRASE = "an optional first line `// @options:";
 const CODEMODE_DATA_OPTIONS_PHRASE = "an optional first line in `code`: `// @options:";
