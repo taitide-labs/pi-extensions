@@ -14,7 +14,7 @@ import {
 
 const CODEMODE_TOOL_NAME = "codemode";
 const NAMESPACE_HEADER =
-  'Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:';
+  'Namespaces of tools scripts can call; a namespace is not a tool, api("<tool>") or api("<namespace>") shows signatures:';
 const PENDING_NOTE = "connecting: its tools are not listed yet; a call to one by name waits for it";
 const NAMESPACE_LINES_CHARS = 4096;
 

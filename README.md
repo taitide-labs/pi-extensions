@@ -50,7 +50,7 @@ pi install npm:@taitide/pi-extensions
 
 - `namespaces`：为无原生命名空间的普通工具分组（支持 `*` 通配符）并设置简介与展示态；对原生 MCP 命名空间仅覆写简介或展示态，不改变其归属。
 - `tools`：按精确名或 `*` 通配符覆写单个工具的 `inline` / `collapse`，优先级高于命名空间规则。
-- `defaultDisplay`（可选）：设为 `"collapse"` 可将未显式展开的普通工具默认折叠至兜底分组 `tools`。
+- `defaultDisplay`（可选）：设为 `"collapse"` 可将未显式展开的普通工具默认折叠至兜底分组 `general`。
 - `maxNamespaceToolNames`（可选，默认 `20`）：单个已连接命名空间下列出的最大紧凑工具名数，超限截断加 `...`，设为 `0` 则不列工具名。
 
 ## 开发与验证
