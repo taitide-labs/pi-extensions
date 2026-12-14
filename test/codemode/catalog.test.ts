@@ -222,9 +222,9 @@ describe("codemode catalog classification & rendering", () => {
           expect(new Set(combined)).toEqual(new Set(tools.map((t) => t.name)));
 
           if (renderedFirst && maxNames > 0) {
-            const toolLines = renderedFirst.split("\n").filter((line) => line.startsWith("  "));
+            const toolLines = renderedFirst.split("\n").filter((line) => line.startsWith("  - "));
             for (const line of toolLines) {
-              const parts = line.trim().split(", ");
+              const parts = line.slice(4).split(", ");
               const hasEllipsis = parts.at(-1) === "...";
               const nameCount = hasEllipsis ? parts.length - 1 : parts.length;
               expect(nameCount).toBeLessThanOrEqual(maxNames);

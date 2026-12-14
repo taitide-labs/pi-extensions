@@ -263,13 +263,13 @@ export function renderCollapsedNamespacesSection(
 
     if (!group.pending && maxNamespaceToolNames > 0 && group.tools.length > 0) {
       if (group.tools.length <= maxNamespaceToolNames) {
-        lines.push(`  ${group.tools.map((tool) => tool.shortName).join(", ")}`);
+        lines.push(`  - ${group.tools.map((tool) => tool.shortName).join(", ")}`);
       } else {
         const visible = group.tools
           .slice(0, maxNamespaceToolNames)
           .map((tool) => tool.shortName)
           .join(", ");
-        lines.push(`  ${visible}, ...`);
+        lines.push(`  - ${visible}, ...`);
       }
     }
   });
