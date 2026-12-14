@@ -1,0 +1,96 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+name: Upstream Pi Compatibility
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Run compatibility checks even when upstream version matches bun.lock"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: upstream-compat
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check Latest Upstream Pi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
+        with:
+          install_args: --locked
+          cache_save: false
+      - name: Check upstream pi version
+        id: version
+        env:
+          FORCE_RUN: ${{ inputs.force == true }}
+        run: |
+          bun - <<'EOF'
+          import { appendFileSync, readFileSync } from "node:fs";
+
+          const lockText = readFileSync("bun.lock", "utf8");
+          const match = lockText.match(/"@earendil-works\/pi-coding-agent@([^"]+)"/);
+          const current = match?.[1] ?? "";
+
+          const res = await fetch("https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest");
+          if (!res.ok) {
+            throw new Error(`Failed to fetch npm latest version: HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          const latest = typeof data?.version === "string" ? data.version : "";
+          if (!latest) {
+            throw new Error("Missing version in npm registry response");
+          }
+
+          const force = process.env.FORCE_RUN === "true";
+          const shouldRun = force || latest !== current;
+          console.log(`Locked pi version: ${current || "(unknown)"}`);
+          console.log(`Latest pi version: ${latest}`);
+          console.log(`Should run checks: ${shouldRun}`);
+
+          const outPath = process.env.GITHUB_OUTPUT;
+          if (outPath) {
+            appendFileSync(outPath, `current=${current}\nlatest=${latest}\nshould_run=${shouldRun}\n`);
+          }
+          EOF
+      - name: Upgrade to latest upstream pi packages
+        if: ${{ steps.version.outputs.should_run == 'true' }}
+        env:
+          LATEST_VERSION: ${{ steps.version.outputs.latest }}
+        run: |
+          bun - <<'EOF'
+          import { readFileSync, writeFileSync } from "node:fs";
+
+          const latest = process.env.LATEST_VERSION;
+          if (!latest) {
+            throw new Error("LATEST_VERSION is required");
+          }
+          const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+          for (const pkg of [
+            "@earendil-works/pi-ai",
+            "@earendil-works/pi-coding-agent",
+            "@earendil-works/pi-tui",
+          ]) {
+            manifest.devDependencies[pkg] = latest;
+          }
+          writeFileSync("package.json", `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+          EOF
+          bun install
+      - name: Verify typecheck and tests against latest pi
+        if: ${{ steps.version.outputs.should_run == 'true' }}
+        run: |
+          mise run typecheck
+          mise run test
