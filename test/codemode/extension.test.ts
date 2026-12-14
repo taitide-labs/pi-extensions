@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createCodemodeExtension as createUpstreamCodemodeExtension,
   type ExtensionAPI,
@@ -5,7 +8,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it, mock } from "bun:test";
-import createCodemodeExtension from "@/codemode/index.ts";
+import createCodemodeExtension, { createCodemodeWithDataExtension } from "@/codemode/index.ts";
 import { formatDataExpanded, formatDataSummary } from "@/codemode/render.ts";
 
 interface CapturedRegistration {
@@ -112,6 +115,39 @@ describe("codemode extension contract", () => {
     const { tools } = captureExtensionRegistration();
     expect(tools).toHaveLength(1);
     expect(normalizeToolSnapshot(getFirstTool(tools))).toMatchSnapshot();
+  });
+  it("notifies once with warning when codemode.json is invalid and falls back safely", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-codemode-invalid-cfg-"));
+    try {
+      const configPath = join(dir, "codemode.json");
+      writeFileSync(configPath, "{ broken json", "utf8");
+
+      const handlers = new Map<string, (...args: unknown[]) => unknown>();
+      const mockPi = {
+        registerTool() {},
+        on(event: string, handler: (...args: unknown[]) => unknown) {
+          handlers.set(event, handler);
+        },
+        appendEntry: mock(() => {}),
+        getPendingNamespaces: () => [],
+        getAllTools: () => [],
+        getActiveTools: () => [],
+        getSettings: () => ({ codemode: { mode: "only", inlineBudget: 0 } }),
+      } as unknown as ExtensionAPI;
+
+      createCodemodeWithDataExtension({ configPath })(mockPi);
+
+      const notify = mock(() => {});
+      const sessionStart = handlers.get("session_start");
+      expect(sessionStart).toBeDefined();
+      sessionStart?.({}, { ui: { notify } });
+      sessionStart?.({}, { ui: { notify } });
+
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith(expect.stringContaining(configPath), "warning");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

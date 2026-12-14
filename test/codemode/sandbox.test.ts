@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -12,11 +12,12 @@ import { registerFauxProvider } from "@earendil-works/pi-ai/compat";
 import {
   createAgentSession,
   DefaultResourceLoader,
+  type ExtensionFactory,
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "bun:test";
-import createCodemodeExtension from "@/codemode/index.ts";
+import createCodemodeExtension, { createCodemodeWithDataExtension } from "@/codemode/index.ts";
 import {
   createBuiltinCodemodeExtension,
   loadPackageExtensions,
@@ -37,7 +38,11 @@ afterEach(() => {
   }
 });
 
-async function createCodemodeOnlySession(cwd: string, agentDir: string) {
+async function createCodemodeOnlySession(
+  cwd: string,
+  agentDir: string,
+  extensionFactory: ExtensionFactory = createCodemodeExtension,
+) {
   const settingsManager = SettingsManager.inMemory({
     defaultTools: ["+codemode"],
     codemode: { mode: "only", inlineBudget: 0 },
@@ -50,7 +55,7 @@ async function createCodemodeOnlySession(cwd: string, agentDir: string) {
     noSkills: true,
     noPromptTemplates: true,
     noThemes: true,
-    extensionFactories: [createCodemodeExtension],
+    extensionFactories: [extensionFactory],
   });
   await resourceLoader.reload();
 
@@ -195,6 +200,80 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
     }
   });
 
+  it("collapses configured normal tools into a custom namespace and resolves them via api() in QuickJS", async () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const configPath = join(agentDir, "codemode.json");
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        namespaces: {
+          fs: {
+            description: "File writing and editing",
+            display: "collapse",
+            tools: ["edit", "write"],
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const { session, provider } = await createCodemodeOnlySession(
+      cwd,
+      agentDir,
+      createCodemodeWithDataExtension({ configPath }),
+    );
+
+    const seenTools: string[][] = [];
+    const seenPrompts: string[] = [];
+
+    provider.setResponses([
+      (context: TranscriptContext) => {
+        seenTools.push((getCurrentTools(context.messages) ?? []).map((t) => t.name));
+        seenPrompts.push(getCurrentSystemPrompt(context.messages) ?? "");
+        return fauxAssistantMessage([
+          fauxToolCall("codemode", {
+            code: [
+              'const fsDocs = await api("fs");',
+              'const editDoc = await api("edit");',
+              "await tools.write({ path: data.path, content: data.content });",
+              "return { hasEditInFs: fsDocs.includes('edit'), hasWriteInFs: fsDocs.includes('write'), hasEditDoc: editDoc.includes('edit') };",
+            ].join("\n"),
+            data: { path: "collapsed.txt", content: "from-collapsed-ns" },
+          }),
+        ]);
+      },
+      fauxAssistantMessage("done"),
+    ]);
+
+    try {
+      await session.prompt("inspect fs and write");
+
+      expect(seenTools[0]).toEqual(["codemode"]);
+      expect(seenPrompts[0]).toContain("### `read`");
+      expect(seenPrompts[0]).toContain("### `bash`");
+      expect(seenPrompts[0]).not.toContain("### `edit`");
+      expect(seenPrompts[0]).not.toContain("### `write`");
+      expect(seenPrompts[0]).toContain("- fs: File writing and editing\n  edit, write");
+
+      expect(readFileSync(join(cwd, "collapsed.txt"), "utf8")).toBe("from-collapsed-ns");
+
+      const toolResult = session.messages.find((m) => m.role === "toolResult");
+      expect(toolResult).toBeDefined();
+      if (toolResult && toolResult.role === "toolResult") {
+        const text = toolResult.content
+          .filter((b) => b.type === "text")
+          .map((b) => b.text)
+          .join("\n");
+        expect(text).toContain("Script completed");
+        expect(text).toContain('{"hasEditInFs":true,"hasWriteInFs":true,"hasEditDoc":true}');
+      }
+    } finally {
+      session.dispose();
+      provider.unregister();
+    }
+  });
+
   it("loads cleanly without warnings when builtin:codemode is disabled in settings", async () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();
@@ -247,7 +326,7 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
 });
 
 describe("codemode real pi CLI acceptance", () => {
-  it("starts with zero extension errors or warnings under recommended settings", () => {
+  it("starts with zero extension errors or warnings under recommended settings with codemode.json", () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();
     runPiCliAcceptance({
@@ -258,6 +337,15 @@ describe("codemode real pi CLI acceptance", () => {
         extensions: ["-builtin:codemode"],
         defaultTools: ["+codemode"],
         codemode: { mode: "only" },
+      },
+      codemodeConfig: {
+        namespaces: {
+          fs: {
+            description: "File writing and editing",
+            display: "collapse",
+            tools: ["edit", "write"],
+          },
+        },
       },
     });
   });

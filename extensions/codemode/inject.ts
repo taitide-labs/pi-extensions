@@ -33,7 +33,25 @@ function formatDataBindingExpression(data: unknown): string {
   return literal;
 }
 
-export function injectDataIntoScript(code: string, data: unknown): string {
+function formatCustomNamespaceApiProxy(
+  customNamespaceTools?: Readonly<Record<string, readonly string[]>>,
+): string {
+  if (!customNamespaceTools) {
+    return "";
+  }
+  const entries = Object.entries(customNamespaceTools).filter(([, tools]) => tools.length > 0);
+  if (entries.length === 0) {
+    return "";
+  }
+  const serializedMap = serializeDataLiteral(Object.fromEntries(entries));
+  return `const api = ((__n, __m) => (...__a) => __n(...__a.flatMap((__x) => typeof __x === "string" && Object.prototype.hasOwnProperty.call(__m, __x) ? __m[__x] : __x && typeof __x === "object" && typeof __x.namespace === "string" && Object.prototype.hasOwnProperty.call(__m, __x.namespace) ? __m[__x.namespace] : [__x])))(globalThis.api, ${serializedMap}); `;
+}
+
+export function injectDataIntoScript(
+  code: string,
+  data: unknown,
+  customNamespaceTools?: Readonly<Record<string, readonly string[]>>,
+): string {
   if (code.trim() === "") {
     return code;
   }
@@ -43,7 +61,7 @@ export function injectDataIntoScript(code: string, data: unknown): string {
     return code;
   }
 
-  const declarationPrefix = `const data = ${formatDataBindingExpression(data)}; `;
+  const declarationPrefix = `const data = ${formatDataBindingExpression(data)}; ${formatCustomNamespaceApiProxy(customNamespaceTools)}`;
   const [rawFirstLine = ""] = lines;
   const firstLine = rawFirstLine.replace(/\r$/, "");
 

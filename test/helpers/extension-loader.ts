@@ -55,6 +55,7 @@ export interface PiCliAcceptanceOptions {
   cwd: string;
   agentDir: string;
   settings: Record<string, unknown>;
+  codemodeConfig?: Record<string, unknown>;
   allowExtensionWarnings?: boolean;
 }
 
@@ -72,6 +73,13 @@ export function runPiCliAcceptance(options: PiCliAcceptanceOptions): PiCliAccept
     `${JSON.stringify(options.settings, null, 2)}\n`,
     "utf8",
   );
+  if (options.codemodeConfig !== undefined) {
+    writeFileSync(
+      join(options.agentDir, "codemode.json"),
+      `${JSON.stringify(options.codemodeConfig, null, 2)}\n`,
+      "utf8",
+    );
+  }
 
   const piBin = join(process.cwd(), "node_modules/.bin/pi");
   const proc = Bun.spawnSync([piBin, "--agent-dir", options.agentDir, "--help"], {
