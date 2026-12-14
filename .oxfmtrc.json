@@ -1,3 +1,10 @@
 {
-  "ignorePatterns": ["**/*.md", "**/*.snap", "bun.lock", "mise.lock", "CHANGELOG.md"]
+  "ignorePatterns": [
+    "**/*.md",
+    "**/*.snap",
+    ".github/.release-please-manifest.json",
+    "bun.lock",
+    "mise.lock",
+    "CHANGELOG.md"
+  ]
 }
