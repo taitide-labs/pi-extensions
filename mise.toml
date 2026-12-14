@@ -30,11 +30,11 @@ run = "hk check --all -q -n"
 
 [tasks.typecheck]
 description = "Run TypeScript type checking"
-run = "bun run typecheck"
+run = "bun run --silent typecheck"
 
 [tasks.test]
 description = "Run Bun test suite"
-run = "bun test"
+run = "bun test --only-failures"
 
 [tasks.audit]
 description = "Audit dependencies for known vulnerabilities"
