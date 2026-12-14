@@ -1,25 +1,25 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`codemode catalog classification & rendering matches snapshot: default config keeps direct tools inline and lists MCP tool names 1`] = `
-"Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:
+"Namespaces of tools scripts can call; a namespace is not a tool, api("<tool>") or api("<namespace>") shows signatures:
 - git: Local git operations
   - status, diff"
 `;
 
 exports[`codemode catalog classification & rendering matches snapshot: custom collapsed namespace, small & truncated MCP, and pending namespace 1`] = `
-"Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:
+"Namespaces of tools scripts can call; a namespace is not a tool, api("<tool>") or api("<namespace>") shows signatures:
 - fs: File editing tools
   - edit, write
+- general: General tools
+  - grep
 - git: Local git operations
   - diff, log
 - github: GitHub API server
   - list_issues, create_issue, ...
-- linear (connecting: its tools are not listed yet; a call to one by name waits for it): Linear issue tracker
-- tools: General tools
-  - grep"
+- linear (connecting: its tools are not listed yet; a call to one by name waits for it): Linear issue tracker"
 `;
 
 exports[`codemode catalog classification & rendering omits tool name lines when maxNamespaceToolNames is 0 (native parity) 1`] = `
-"Namespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:
+"Namespaces of tools scripts can call; a namespace is not a tool, api("<tool>") or api("<namespace>") shows signatures:
 - git: Local git operations"
 `;

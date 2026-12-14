@@ -32,7 +32,7 @@ export type ConfigLoadResult =
     };
 
 const DEFAULT_MAX_NAMESPACE_TOOL_NAMES = 20;
-export const FALLBACK_NAMESPACE_NAME = "tools";
+export const FALLBACK_NAMESPACE_NAME = "general";
 export const FALLBACK_NAMESPACE_DESCRIPTION = "General tools";
 
 export const DEFAULT_CATALOG_CONFIG: CodemodeCatalogConfig = {
