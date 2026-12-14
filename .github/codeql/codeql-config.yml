@@ -1,0 +1,5 @@
+name: "Workspace CodeQL Config"
+
+paths-ignore:
+  - "**/test/**"
+  - "**/*.test.ts"
