@@ -17,6 +17,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "bun:test";
 import createCodemodeExtension from "@/codemode/index.ts";
+import {
+  createBuiltinCodemodeExtension,
+  loadPackageExtensions,
+  runPiCliAcceptance,
+} from "../helpers/extension-loader.ts";
 
 const tempDirs: string[] = [];
 
@@ -190,31 +195,24 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
     }
   });
 
-  it("replaces built-in codemode when loaded via DefaultResourceLoader package path", async () => {
+  it("loads cleanly without warnings when builtin:codemode is disabled in settings", async () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();
-    const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
-      codemode: { mode: "only", inlineBudget: 0 },
-    });
-    const resourceLoader = new DefaultResourceLoader({
+    const loaded = await loadPackageExtensions({
       cwd,
       agentDir,
-      settingsManager,
-      noSkills: true,
-      noPromptTemplates: true,
-      noThemes: true,
-      additionalExtensionPaths: [join(process.cwd(), "extensions/codemode/index.ts")],
+      settings: {
+        packages: [process.cwd()],
+        extensions: ["-builtin:codemode"],
+        defaultTools: ["+codemode"],
+        codemode: { mode: "only", inlineBudget: 0 },
+      },
+      extensionFactories: [createBuiltinCodemodeExtension()],
     });
-    await resourceLoader.reload();
 
-    const loaded = resourceLoader.getExtensions();
-    expect(loaded.errors).toEqual([]);
     const codemodeExtensions = loaded.extensions.filter((ext) => ext.tools.has("codemode"));
     expect(codemodeExtensions).toHaveLength(1);
-    const codemodeExtension = loaded.extensions.find((ext) => ext.tools.has("codemode"));
-    expect(codemodeExtension).toBeDefined();
-    const registered = codemodeExtension?.tools.get("codemode");
+    const registered = codemodeExtensions[0]?.tools.get("codemode");
     expect(registered).toBeDefined();
     if (!registered) {
       throw new Error("Expected codemode tool registration");
@@ -223,5 +221,63 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
     expect(
       (registered.definition.parameters as { properties: Record<string, unknown> }).properties.data,
     ).toBeDefined();
+  });
+
+  it("reports a replacement warning when builtin:codemode remains enabled alongside this package", async () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const loaded = await loadPackageExtensions({
+      cwd,
+      agentDir,
+      settings: {
+        packages: [process.cwd()],
+        defaultTools: ["+codemode"],
+        codemode: { mode: "only", inlineBudget: 0 },
+      },
+      extensionFactories: [createBuiltinCodemodeExtension()],
+      allowWarnings: true,
+    });
+
+    const codemodeExtensions = loaded.extensions.filter((ext) => ext.tools.has("codemode"));
+    expect(codemodeExtensions).toHaveLength(1);
+    expect(loaded.warnings).toHaveLength(1);
+    expect(loaded.warnings?.[0]?.path).toBe("builtin:codemode");
+    expect(loaded.warnings?.[0]?.warning).toContain("registers tool `codemode`");
+  });
+});
+
+describe("codemode real pi CLI acceptance", () => {
+  it("starts with zero extension errors or warnings under recommended settings", () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    runPiCliAcceptance({
+      cwd,
+      agentDir,
+      settings: {
+        packages: [process.cwd()],
+        extensions: ["-builtin:codemode"],
+        defaultTools: ["+codemode"],
+        codemode: { mode: "only" },
+      },
+    });
+  });
+
+  it("emits the built-in replacement warning when builtin:codemode is not disabled", () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const result = runPiCliAcceptance({
+      cwd,
+      agentDir,
+      settings: {
+        packages: [process.cwd()],
+        defaultTools: ["+codemode"],
+        codemode: { mode: "only" },
+      },
+      allowExtensionWarnings: true,
+    });
+
+    expect(result.extensionWarnings).toHaveLength(1);
+    expect(result.extensionWarnings[0]).toContain('Extension package "builtin:codemode"');
+    expect(result.extensionWarnings[0]).toContain("registers tool `codemode`");
   });
 });
