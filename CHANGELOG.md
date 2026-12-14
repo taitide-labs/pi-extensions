@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/taitide-labs/pi-extensions/compare/v0.3.1...v0.3.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **codemode:** 收紧 data 引导语以明确 JS 字面量边界 ([#14](https://github.com/taitide-labs/pi-extensions/issues/14)) ([c073a6e](https://github.com/taitide-labs/pi-extensions/commit/c073a6e347680d0c68447fcb97eaf4d740d13e8a))
+
 ## [0.3.1](https://github.com/taitide-labs/pi-extensions/compare/v0.3.0...v0.3.1) (2026-12-14)
 
 
