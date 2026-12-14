@@ -1,0 +1,79 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`codemode extension contract matches upstream native codemode tool schema and description snapshot 1`] = `
+{
+  "constrainedSampling": {
+    "type": "grammar",
+    "variants": {
+      "openai_lark": 
+"
+start: options_source | plain_source
+options_source: OPTIONS_LINE NEWLINE SOURCE
+plain_source: SOURCE
+
+OPTIONS_LINE: /[ \\t]*\\/\\/ @options:[^\\r\\n]*/
+NEWLINE: /\\r?\\n/
+SOURCE: /[\\s\\S]+/
+"
+,
+    },
+  },
+  "defaultActive": false,
+  "description": 
+"Run JavaScript in a sandbox: the input is the raw body of an async function (not JSON, no code fence). Tools are \`await tools.<name>(args)\`: the tools you are offered, and the tools and namespaces in the \`codemode\` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you \`return\` or \`text()\` comes back, so filter, join and count inside the script.
+Before first use, \`return await api(...)\` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or \`{ query: "what you want to do", namespace? }\` to search. Ask for everything you need in one call; "…" marks text cut short.
+Also: \`console.log()\`, \`image(dataUrlOrImageBlock)\`, \`exit()\`, \`store(key, value)\`/\`load(key)\` across calls, an optional first line \`// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}\`.
+\`models\`: classifiers and image generation, described in the same file. When a script does not work as described: <CODEMODE_DOCS_PATH>."
+,
+  "exposure": "model-only",
+  "name": "codemode",
+  "parameters": {
+    "properties": {
+      "code": {
+        "description": "Raw JavaScript source.",
+        "type": "string",
+        "~kind": "String",
+      },
+    },
+    "required": [
+      "code",
+    ],
+    "type": "object",
+    "~kind": "Object",
+  },
+}
+`;
+
+exports[`codemode extension contract matches wrapped tool schema and normalized description snapshot 1`] = `
+{
+  "constrainedSampling": false,
+  "defaultActive": false,
+  "description": 
+"Run JavaScript in a sandbox: \`code\` is the raw body of an async function (no code fence). Top-level \`const data\` is always bound to \`data\`—keep \`code\` for logic and pass raw strings, tool arguments, or structured payloads in \`data\` (e.g. file text, shell/SQL/JSON inputs, backticks/\`\${...}\`) to avoid JS-level escaping inside \`code\`. Tools are \`await tools.<name>(args)\`: the tools you are offered, and the tools and namespaces in the \`codemode\` section. Calls resolve to JSON values, or text for tools without an output type, and reject on failure, unless a tool with an output type resolves with a value reporting it (check its fields). Only what you \`return\` or \`text()\` comes back, so filter, join and count inside the script.
+Before first use, \`return await api(...)\` shows APIs: a namespace (signatures, or its tool names when it is large), tools by name (with their whole documentation), or \`{ query: "what you want to do", namespace? }\` to search. Ask for everything you need in one call; "…" marks text cut short.
+Also: \`console.log()\`, \`image(dataUrlOrImageBlock)\`, \`exit()\`, \`store(key, value)\`/\`load(key)\` across calls, an optional first line in \`code\`: \`// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}\`.
+\`models\`: classifiers and image generation, described in the same file. When a script does not work as described: <CODEMODE_DOCS_PATH>."
+,
+  "exposure": "model-only",
+  "name": "codemode",
+  "parameters": {
+    "properties": {
+      "code": {
+        "description": "Body of an async function (no code fence).",
+        "type": "string",
+        "~kind": "String",
+      },
+      "data": {
+        "description": "Optional JSON value bound to top-level \`const data\` (\`undefined\` if omitted).",
+        "~kind": "Unknown",
+        "~optional": true,
+      },
+    },
+    "required": [
+      "code",
+    ],
+    "type": "object",
+    "~kind": "Object",
+  },
+}
+`;

@@ -1,0 +1,45 @@
+#:schema https://mise.jdx.dev/schema/mise.json
+
+[settings]
+task.quiet = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "windows-x64"]
+
+[tools]
+bun = "1.4.5"
+oxlint = "1.97.0"
+"aqua:oxc-project/oxc/oxfmt" = "0.82.0"
+ast-grep = "0.51.4"
+hk = "2.16.0"
+rumdl = "0.4.2"
+lychee = "0.24.2"
+typos = "1.53.0"
+gitleaks = "8.30.1"
+zizmor = "1.33.1"
+jactionlint = "2.7.1"
+shellcheck = "0.12.0"
+"github:huacnlee/autocorrect" = "2.16.3"
+"github:1jehuang/mermaid-rs-renderer" = "0.3.1"
+
+[tasks.fmt]
+description = "Auto-fix documentation formatting, typography, and code formatting"
+run = "hk fix --all -q -n -p docs -p code -p fmt"
+
+[tasks.check]
+description = "Run all documentation, security, lint, type, and test checks"
+run = "hk check --all -q -n"
+
+[tasks.typecheck]
+description = "Run TypeScript type checking"
+run = "bun run typecheck"
+
+[tasks.test]
+description = "Run Bun test suite"
+run = "bun test"
+
+[tasks.audit]
+description = "Audit dependencies for known vulnerabilities"
+run = "bun audit --audit-level=high"
+
+[tasks.hooks]
+description = "Install quiet hk git hooks"
+run = ["hk install --mise", "git config --local hk.quiet true"]

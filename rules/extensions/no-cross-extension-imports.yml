@@ -1,0 +1,11 @@
+id: no-cross-extension-imports
+language: typescript
+severity: error
+message: "禁止扩展源码跨目录或通过 @/ 别名相互导入；请保持各扩展自包含，以便 pi 独立加载"
+files:
+  - "extensions/**/*.ts"
+rule:
+  kind: import_statement
+  has:
+    kind: string
+    regex: "^[\"'](\\.\\./|@/)"
