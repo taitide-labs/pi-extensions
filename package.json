@@ -1,6 +1,6 @@
 {
   "name": "@taitide/pi-extensions",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Personal extensions package collection for pi.",
   "keywords": [
     "pi-package"
