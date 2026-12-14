@@ -11,4 +11,5 @@ Status: accepted
 
 ## 影响
 
-扩展强依赖 `createCodemodeExtension` 的导出契约与 `replaceable` 机制，上游若改动内部注册方式需同步适配。
+- 扩展强依赖 `createCodemodeExtension` 的导出契约与 `replaceable` 机制，上游若改动内部注册方式需同步适配。
+- `pi` 的 `replaceable` 并非静默替换：若未在配置中禁用内置扩展（如 `extensions` 中加入 `-builtin:codemode` 或通过 `pi config` 关闭），运行时虽会自动跳过内置版本，但每次启动都会输出同名工具替换告警。

@@ -14,10 +14,11 @@
 pi install npm:@taitide/pi-extensions
 ```
 
-若要只向模型暴露 `codemode` 这一个工具、将默认内置工具（`read`、`bash`、`edit`、`write`）折叠进 `codemode` 沙盒调用，在 `~/.pi/agent/settings.json` 中配置：
+若要只向模型暴露 `codemode` 这一个工具、将默认内置工具（`read`、`bash`、`edit`、`write`）折叠进 `codemode` 沙盒调用，在 `~/.pi/agent/settings.json` 中配置（需同时排除内置 `builtin:codemode`，或在 `pi config` 的 Built-in extensions 中取消勾选，避免启动时产生同名工具替换告警）：
 
 ```json
 {
+  "extensions": ["-builtin:codemode"],
   "defaultTools": ["+codemode"],
   "codemode": {
     "mode": "only"
