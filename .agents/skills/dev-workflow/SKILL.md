@@ -6,7 +6,7 @@ description: 开发任务工作流，涵盖 Worktree、Commit、PR 规范；任�
 ## 1. 补充必要上下文
 
 - 列出 `rules/` 文件名，其中 `rules/base` 必读，其他根据涉及的内容按需读。
-- 遵循 `docs/rules/development-standards.md` 开发。
+- 列出 `docs/`（含 `docs/adr/`）文件名，其中 `docs/rules/development-standards.md` 必读，其他按需读。
 
 ## 2. 确认协作方式
 
