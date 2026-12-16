@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/taitide-labs/pi-extensions/compare/v0.3.2...v0.3.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **codemode:** 明确 QuickJS 沙盒边界并约束省略注释 ([#20](https://github.com/taitide-labs/pi-extensions/issues/20)) ([@superxxl](https://github.com/superxxl)) ([171e39b](https://github.com/taitide-labs/pi-extensions/commit/171e39b3e02baf9e69a65ef01f73761e94f10596))
+
 ## [0.3.2](https://github.com/taitide-labs/pi-extensions/compare/v0.3.1...v0.3.2) (2026-12-14)
 
 
