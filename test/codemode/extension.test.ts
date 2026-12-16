@@ -100,8 +100,13 @@ describe("codemode extension contract", () => {
     expect(tool.description).not.toContain(
       "the input is the raw body of an async function (not JSON",
     );
+    expect(tool.description).toContain(
+      "QuickJS sandbox (ES standard library only; no Node/Web APIs, file system, network, or timers)",
+    );
+    expect(tool.description).toContain("no code fence, no comments");
     expect(tool.description).toContain("const data");
     expect(parameters.properties.code?.description).not.toContain("when `data` is provided");
+    expect(parameters.properties.code?.description).toContain("no comments");
     expect(parameters.properties.data?.description).toContain("const data");
   });
 
