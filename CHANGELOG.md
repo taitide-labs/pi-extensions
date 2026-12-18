@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/taitide-labs/pi-extensions/compare/v0.4.0...v0.4.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **extensions:** 调整扩展加载顺序以将元信息置于 codemode 之前 ([#34](https://github.com/taitide-labs/pi-extensions/issues/34)) ([@superxxl](https://github.com/superxxl)) ([44dc2f4](https://github.com/taitide-labs/pi-extensions/commit/44dc2f4f4d40b798e546a2f6db7d04fbb41b8be0))
+
 ## [0.4.0](https://github.com/taitide-labs/pi-extensions/compare/v0.3.7...v0.4.0) (2026-12-18)
 
 
