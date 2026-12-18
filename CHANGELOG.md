@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/taitide-labs/pi-extensions/compare/v0.3.4...v0.3.5) (2026-12-18)
+
+
+### Bug Fixes
+
+* **codemode:** 补充逻辑与载荷分离的引导规则 ([#24](https://github.com/taitide-labs/pi-extensions/issues/24)) ([@superxxl](https://github.com/superxxl)) ([ac66012](https://github.com/taitide-labs/pi-extensions/commit/ac66012eb07b6b7b16e1d73bfbd72deec11b8435))
+
 ## [0.3.4](https://github.com/taitide-labs/pi-extensions/compare/v0.3.3...v0.3.4) (2026-12-18)
 
 
