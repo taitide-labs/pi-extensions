@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.7](https://github.com/taitide-labs/pi-extensions/compare/v0.3.6...v0.3.7) (2026-12-18)
+
+
+### Bug Fixes
+
+* **codemode:** 在工具描述中补充脚本简洁与载荷分离规则 ([#30](https://github.com/taitide-labs/pi-extensions/issues/30)) ([@superxxl](https://github.com/superxxl)) ([d04c690](https://github.com/taitide-labs/pi-extensions/commit/d04c69019d75eb99c493b8809f5bb52eca52bea1))
+* **codemode:** 移除 promptSnippet 与 promptGuidelines 覆写 ([#28](https://github.com/taitide-labs/pi-extensions/issues/28)) ([@superxxl](https://github.com/superxxl)) ([d99e130](https://github.com/taitide-labs/pi-extensions/commit/d99e130a45fd3cfe53b47a684e076dd268930826))
+
 ## [0.3.6](https://github.com/taitide-labs/pi-extensions/compare/v0.3.5...v0.3.6) (2026-12-18)
 
 
