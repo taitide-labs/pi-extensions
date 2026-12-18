@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/taitide-labs/pi-extensions/compare/v0.4.1...v0.4.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **codemode:** 展开 data 时按原文渲染多行与含转义字符串 ([#36](https://github.com/taitide-labs/pi-extensions/issues/36)) ([@superxxl](https://github.com/superxxl)) ([9376707](https://github.com/taitide-labs/pi-extensions/commit/93767071c5a2cc12ff3d7e224f6268ad70138db5))
+
 ## [0.4.1](https://github.com/taitide-labs/pi-extensions/compare/v0.4.0...v0.4.1) (2026-12-18)
 
 
