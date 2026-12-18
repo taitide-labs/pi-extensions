@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/taitide-labs/pi-extensions/compare/v0.3.7...v0.4.0) (2026-12-18)
+
+
+### Features
+
+* **extensions:** 新增当前日期与模型知识库截止时间注入扩展 ([#31](https://github.com/taitide-labs/pi-extensions/issues/31)) ([@superxxl](https://github.com/superxxl)) ([ee67366](https://github.com/taitide-labs/pi-extensions/commit/ee6736609c96a948a59f3dfedf36304b53bce17f))
+
+
+### Bug Fixes
+
+* **current-date:** 启动或重载时冻结当前日期 ([#33](https://github.com/taitide-labs/pi-extensions/issues/33)) ([@superxxl](https://github.com/superxxl)) ([d65a259](https://github.com/taitide-labs/pi-extensions/commit/d65a2593eee1cd5f5246997b55376732c9c2aa6a))
+
 ## [0.3.7](https://github.com/taitide-labs/pi-extensions/compare/v0.3.6...v0.3.7) (2026-12-18)
 
 
