@@ -12,7 +12,7 @@
 | 本仓库模块 | 与上游的行为差异 | 依赖的上游契约 / 对照目标 |
 | --- | --- | --- |
 | `extensions/codemode/index.ts` | 用 `Proxy` 拦截 `registerTool` 与 `before_agent_start`，并为自定义命名空间构造临时内联视图 | `@earendil-works/pi-coding-agent` 导出的 `createCodemodeExtension`、`ExtensionAPI`、`ToolDefinition` 及 `replaceable` 机制（上游 `packages/coding-agent/src/extensions/codemode/index.ts`） |
-| `extensions/codemode/prompt.ts` | 新增 `data` 字段、关闭 `constrainedSampling`，并替换原生描述开头与选项短语 | `@earendil-works/pi-codemode/discovery` 的 `CODEMODE_DESCRIPTION` 开头与 `// @options:` 措辞（上游 `packages/coding-agent/src/extensions/codemode/tool.ts`） |
+| `extensions/codemode/prompt.ts` | 新增 `data` 字段、关闭 `constrainedSampling`，并全量替代原生 `description`、`promptSnippet` 与 `promptGuidelines` | `@earendil-works/pi-coding-agent` 的内置 `codemode` 工具定义契约（上游 `packages/coding-agent/src/extensions/codemode/tool.ts`）与 `docs/codemode.md` 运行时行为 |
 | `extensions/codemode/inject.ts` | 将 `data` 序列化为单行 `const data = ...;` 注入脚本顶部，同时保持首行 `// @options:` 合法 | 上游首行 `// @options:` 解析规则与沙箱内 `tools.<name>` 运行时形态 |
 | `extensions/codemode/render.ts` | 复用原生 `renderCall`，在存在 `data` 时向返回容器追加摘要或展开文本 | 上游 `renderCall` 返回值及 `@earendil-works/pi-tui` 的 `Container`、`Text`（上游 `packages/coding-agent/src/extensions/codemode/renderer.ts`） |
 | `extensions/codemode/catalog.ts` | 将配置匹配的普通工具折叠到自定义命名空间并拼接到内联段之后 | 上游 `createCodemodeSection` 的命名空间标题、二级列表格式与 4096 字符预算（上游 `packages/coding-agent/src/extensions/codemode/tool.ts`） |
@@ -23,4 +23,4 @@
 2. 运行 `mise run check`，优先观察两类契约测试：
    - `test/codemode/extension.test.ts`：校验上游原生描述、包装后 Schema 与自定义目录快照是否漂移。
    - `test/codemode/sandbox.test.ts`：校验 QuickJS 沙箱端到端执行与真实 `pi` CLI 集成是否正常。
-3. 若原生描述快照失效，核对 `extensions/codemode/prompt.ts` 中的前缀与短语常量；若目录排版或渲染结构变化，按上表对照上游对应文件调整适配层。
+3. 若上游快照发生变化，核对上游 `codemode` 运行时行为或工具定义是否变更，按需同步更新 `extensions/codemode/prompt.ts`；若目录排版或渲染结构变化，按上表对照上游对应文件调整适配层。

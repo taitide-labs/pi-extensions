@@ -43,6 +43,8 @@ function captureExtensionRegistration(
 function normalizeToolSnapshot(tool: ToolDefinition) {
   return {
     name: tool.name,
+    promptSnippet: tool.promptSnippet,
+    promptGuidelines: tool.promptGuidelines,
     description: tool.description.replace(
       /When a script does not work as described: .+\.$/,
       "When a script does not work as described: <CODEMODE_DOCS_PATH>.",
@@ -90,23 +92,28 @@ describe("codemode extension contract", () => {
     expect(parameters.properties.data?.type).toBeUndefined();
   });
 
-  it("eliminates conflicting raw-input phrasing and avoids misleading conditional data wording", () => {
+  it("fully replaces native description, guidelines, and schema without external docs fallback", () => {
     const { tools } = captureExtensionRegistration();
     const tool = getFirstTool(tools);
     const parameters = tool.parameters as {
       properties: Record<string, { description?: string }>;
     };
 
-    expect(tool.description).not.toContain(
-      "the input is the raw body of an async function (not JSON",
+    expect(tool.promptSnippet).toBe("Run JavaScript that calls other tools");
+    expect(tool.promptGuidelines).toEqual([
+      "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips. Keep code and output compact; omit code comments.",
+    ]);
+    expect(tool.description).toContain("QuickJS sandbox");
+    expect(tool.description).toContain("## Scripts");
+    expect(tool.description).toContain("## Globals");
+    expect(tool.description).toContain("## Call tools");
+    expect(tool.description).toContain("## Find tools");
+    expect(tool.description).toContain("## Store values");
+    expect(tool.description).not.toContain("When a script does not work as described:");
+    expect(tool.description).not.toContain("`models`");
+    expect(parameters.properties.code?.description).toBe(
+      "Body of an async function (no code fence).",
     );
-    expect(tool.description).toContain(
-      "QuickJS sandbox (ES standard library only; no Node/Web APIs, file system, network, or timers)",
-    );
-    expect(tool.description).toContain("no code fence, no comments");
-    expect(tool.description).toContain("const data");
-    expect(parameters.properties.code?.description).not.toContain("when `data` is provided");
-    expect(parameters.properties.code?.description).toContain("no comments");
     expect(parameters.properties.data?.description).toContain("const data");
   });
 
