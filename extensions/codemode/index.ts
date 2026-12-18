@@ -18,8 +18,10 @@ import {
 import { type ConfigLoadResult, loadCodemodeCatalogConfig } from "./config.ts";
 import { injectDataIntoScript } from "./inject.ts";
 import {
-  buildCodemodeDescription,
   CODEMODE_DATA_PARAMETERS,
+  CODEMODE_DESCRIPTION,
+  CODEMODE_PROMPT_GUIDELINES,
+  CODEMODE_PROMPT_SNIPPET,
   type CodemodeDataInput,
   type NativeCodemodeSchema,
 } from "./prompt.ts";
@@ -52,7 +54,9 @@ function wrapCodemodeToolDefinition<TDetails, TState>(
   const { prepareArguments: _ignoredPrepareArguments, ...rest } = tool;
   return {
     ...rest,
-    description: buildCodemodeDescription(tool.description),
+    description: CODEMODE_DESCRIPTION,
+    promptSnippet: CODEMODE_PROMPT_SNIPPET,
+    promptGuidelines: [...CODEMODE_PROMPT_GUIDELINES],
     parameters: CODEMODE_DATA_PARAMETERS,
     constrainedSampling: false,
     execute(toolCallId, params: CodemodeDataInput, signal, onUpdate, ctx) {
