@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.6](https://github.com/taitide-labs/pi-extensions/compare/v0.3.5...v0.3.6) (2026-12-18)
+
+
+### Bug Fixes
+
+* **codemode:** 合并 codemode 引导规则为单条 ([#26](https://github.com/taitide-labs/pi-extensions/issues/26)) ([@superxxl](https://github.com/superxxl)) ([0d07402](https://github.com/taitide-labs/pi-extensions/commit/0d074022c5a82fb3ae82874503b8f12135722457))
+
 ## [0.3.5](https://github.com/taitide-labs/pi-extensions/compare/v0.3.4...v0.3.5) (2026-12-18)
 
 
