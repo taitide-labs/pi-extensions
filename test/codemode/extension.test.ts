@@ -92,17 +92,19 @@ describe("codemode extension contract", () => {
     expect(parameters.properties.data?.type).toBeUndefined();
   });
 
-  it("fully replaces native description, guidelines, and schema without external docs fallback", () => {
+  it("fully replaces native description and schema while preserving upstream snippet and guidelines", () => {
+    const { tools: upstreamTools } = captureExtensionRegistration(
+      createUpstreamCodemodeExtension(),
+    );
+    const upstreamTool = getFirstTool(upstreamTools);
     const { tools } = captureExtensionRegistration();
     const tool = getFirstTool(tools);
     const parameters = tool.parameters as {
       properties: Record<string, { description?: string }>;
     };
 
-    expect(tool.promptSnippet).toBe("Run JavaScript that calls other tools");
-    expect(tool.promptGuidelines).toEqual([
-      "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips. Keep code and output compact without comments; separate logic (`code`) from payloads (`data`) to avoid nested JSON/JS/embedded-syntax escaping.",
-    ]);
+    expect(tool.promptSnippet).toBe(upstreamTool.promptSnippet);
+    expect(tool.promptGuidelines).toEqual(upstreamTool.promptGuidelines);
     expect(tool.description).toContain("QuickJS sandbox");
     expect(tool.description).toContain("## Scripts");
     expect(tool.description).toContain("## Globals");

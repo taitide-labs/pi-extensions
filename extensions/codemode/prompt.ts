@@ -2,12 +2,6 @@ import { type Static, Type, type TObject, type TString } from "typebox";
 
 export type NativeCodemodeSchema = TObject<{ code: TString }>;
 
-export const CODEMODE_PROMPT_SNIPPET = "Run JavaScript that calls other tools";
-
-export const CODEMODE_PROMPT_GUIDELINES: readonly string[] = [
-  "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips. Keep code and output compact without comments; separate logic (`code`) from payloads (`data`) to avoid nested JSON/JS/embedded-syntax escaping.",
-];
-
 export const CODEMODE_DATA_PARAMETERS = Type.Object({
   code: Type.String({
     description: "Body of an async function (no code fence).",
