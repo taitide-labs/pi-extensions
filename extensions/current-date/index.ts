@@ -19,8 +19,9 @@ export function createCurrentDateExtension(
   const getNow = options?.now ?? (() => new Date());
 
   return (pi) => {
+    const frozenDate = formatLocalDate(getNow());
     pi.on("before_agent_start", (event) => {
-      event.systemPromptOptions.sections[CURRENT_DATE_SECTION_NAME] = formatLocalDate(getNow());
+      event.systemPromptOptions.sections[CURRENT_DATE_SECTION_NAME] = frozenDate;
     });
   };
 }

@@ -115,16 +115,13 @@ describe("formatLocalDate", () => {
 });
 
 describe("current-date extension end-to-end", () => {
-  it("injects current_date section, preserves cache within the same day, and updates after midnight", async () => {
+  it("freezes current_date at load time across midnight and updates only when reloaded", async () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();
     let currentTime = new Date(2026, 11, 19, 0, 15, 0);
+    const extensionFactory = createCurrentDateExtension({ now: () => currentTime });
 
-    const { session, provider } = await createSessionWithExtension(
-      cwd,
-      agentDir,
-      createCurrentDateExtension({ now: () => currentTime }),
-    );
+    const { session, provider } = await createSessionWithExtension(cwd, agentDir, extensionFactory);
 
     const seenSystemPrompts: string[] = [];
     const seenSystemMessageCounts: number[] = [];
@@ -164,14 +161,31 @@ describe("current-date extension end-to-end", () => {
 
       expect(seenSystemPrompts[0]).toContain("<current_date>\n2026-12-19\n</current_date>");
       expect(seenSystemPrompts[1]).toBe(seenSystemPrompts[0]);
-      expect(seenSystemPrompts[2]).toContain("<current_date>\n2026-12-20\n</current_date>");
-      expect(seenSystemPrompts[2]).not.toContain("<current_date>\n2026-12-19\n</current_date>");
+      expect(seenSystemPrompts[2]).toBe(seenSystemPrompts[0]);
 
-      // Turn 2 must not emit a new system message patch because the date did not change.
-      expect(seenSystemMessageCounts).toEqual([1, 1, 2]);
+      // Neither same-day turns nor crossing midnight emit any system patch.
+      expect(seenSystemMessageCounts).toEqual([1, 1, 1]);
     } finally {
       session.dispose();
       provider.unregister();
+    }
+
+    // Reloading/reinitializing the extension picks up the new date.
+    const reloaded = await createSessionWithExtension(cwd, agentDir, extensionFactory);
+    let reloadedPrompt = "";
+    reloaded.provider.setResponses([
+      (context: TranscriptContext) => {
+        reloadedPrompt = getCurrentSystemPrompt(context.messages) ?? "";
+        return fauxAssistantMessage("reloaded");
+      },
+    ]);
+
+    try {
+      await reloaded.session.prompt("after reload");
+      expect(reloadedPrompt).toContain("<current_date>\n2026-12-20\n</current_date>");
+    } finally {
+      reloaded.session.dispose();
+      reloaded.provider.unregister();
     }
   });
 
