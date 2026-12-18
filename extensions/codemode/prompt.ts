@@ -5,7 +5,8 @@ export type NativeCodemodeSchema = TObject<{ code: TString }>;
 export const CODEMODE_PROMPT_SNIPPET = "Run JavaScript that calls other tools";
 
 export const CODEMODE_PROMPT_GUIDELINES: readonly string[] = [
-  "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips. Keep code and output compact; omit code comments.",
+  "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips.",
+  "Keep code and output compact without comments; separate logic (`code`) from payloads (`data`) to avoid nested JSON/JS/embedded-syntax escaping.",
 ];
 
 export const CODEMODE_DATA_PARAMETERS = Type.Object({
@@ -15,7 +16,7 @@ export const CODEMODE_DATA_PARAMETERS = Type.Object({
   data: Type.Optional(
     Type.Unknown({
       description:
-        "Optional JSON value bound to top-level `const data` (`undefined` if omitted). Pass static payloads (objects, arrays, multiline text, input arguments) and syntax-sensitive literals (text or regex patterns with quotes, backslashes, backticks, newlines, or `${...}`) here.",
+        "Optional JSON value bound to top-level `const data` (`undefined` if omitted). Pass static payloads (objects, arrays, multiline text, tool arguments) and syntax-sensitive literals (regexes, shell/code snippets, or strings with quotes, backslashes, backticks, newlines, or `${...}`) here.",
     }),
   ),
 });
