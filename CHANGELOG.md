@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/taitide-labs/pi-extensions/compare/v0.3.3...v0.3.4) (2026-12-18)
+
+
+### Bug Fixes
+
+* **codemode:** 全量替代并完善 codemode 工具描述与引导文案 ([#22](https://github.com/taitide-labs/pi-extensions/issues/22)) ([@superxxl](https://github.com/superxxl)) ([9e1a697](https://github.com/taitide-labs/pi-extensions/commit/9e1a697137452ca5063afeeeba373f6bd1361a01))
+
 ## [0.3.3](https://github.com/taitide-labs/pi-extensions/compare/v0.3.2...v0.3.3) (2026-12-16)
 
 
