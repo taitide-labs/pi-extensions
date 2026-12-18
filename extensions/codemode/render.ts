@@ -7,7 +7,13 @@ import type {
 } from "./prompt.ts";
 
 const MAX_SUMMARY_KEYS = 4;
-const MAX_EXPANDED_CHARS = 4000;
+const INDENT = "  ";
+const PLAIN_KEY = /^[A-Za-z_$][\w$-]*$/;
+// Strings that read better as raw text than as escaped JSON.
+const NEEDS_RAW_TEXT = /[\n\r\t"\\]/;
+// Other control characters (ANSI escapes, NUL, ...) must stay escaped so they cannot drive the terminal.
+// oxlint-disable-next-line no-control-regex -- detecting control characters is the purpose of this pattern.
+const UNSAFE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
 export function formatDataSummary(data: unknown): string {
   const json = JSON.stringify(data) ?? "undefined";
@@ -28,12 +34,59 @@ export function formatDataSummary(data: unknown): string {
   return `data: ${typeof data} (${byteLength}B)`;
 }
 
+/**
+ * Renders `data` as an indented tree, never truncated, matching the expanded native `code` view.
+ * Scalars stay JSON literals; multiline or escape-heavy strings print as raw text blocks
+ * (`| N lines`) so payloads read as written instead of as escaped JSON.
+ */
 export function formatDataExpanded(data: unknown): string {
-  const pretty = JSON.stringify(data, null, 2) ?? "undefined";
-  if (pretty.length <= MAX_EXPANDED_CHARS) {
-    return pretty;
+  return formatEntry("data: ", data, "").join("\n");
+}
+
+function formatEntry(label: string, value: unknown, indent: string): string[] {
+  if (isRawText(value)) {
+    const lines = value.replace(/\r/g, "").replace(/\t/g, "   ").split("\n");
+    const header = `| ${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+    return [`${indent}${label}${header}`, ...lines.map((line) => `${indent}${INDENT}${line}`)];
   }
-  return `${pretty.slice(0, MAX_EXPANDED_CHARS)}\n... (${pretty.length - MAX_EXPANDED_CHARS} more chars)`;
+  if (value === null || typeof value !== "object" || isEmptyContainer(value)) {
+    return [`${indent}${label}${formatInline(value)}`];
+  }
+  const childIndent = `${indent}${INDENT}`;
+  const children = formatChildren(value, childIndent);
+  if (label === "- ") {
+    // Compact list item: the first child line shares the dash line.
+    const [first = "", ...rest] = children;
+    return [`${indent}- ${first.slice(childIndent.length)}`, ...rest];
+  }
+  return [`${indent}${label.trimEnd()}`, ...children];
+}
+
+function formatChildren(value: object, indent: string): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item: unknown) => formatEntry("- ", item, indent));
+  }
+  return Object.entries(value).flatMap(([key, item]: [string, unknown]) =>
+    formatEntry(`${PLAIN_KEY.test(key) ? key : JSON.stringify(key)}: `, item, indent),
+  );
+}
+
+function isRawText(value: unknown): value is string {
+  return typeof value === "string" && NEEDS_RAW_TEXT.test(value) && !UNSAFE_CONTROL.test(value);
+}
+
+function isEmptyContainer(value: object): boolean {
+  return Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0;
+}
+
+function formatInline(value: unknown): string {
+  if (Array.isArray(value)) {
+    return "[]";
+  }
+  if (value !== null && typeof value === "object") {
+    return "{}";
+  }
+  return JSON.stringify(value) ?? "undefined";
 }
 
 export function wrapCodemodeRenderCall<TDetails, TState>(
@@ -48,7 +101,7 @@ export function wrapCodemodeRenderCall<TDetails, TState>(
       return component;
     }
     const dataText = context.expanded
-      ? theme.fg("muted", `data:\n${formatDataExpanded(args.data)}`)
+      ? theme.fg("muted", formatDataExpanded(args.data))
       : theme.fg("muted", formatDataSummary(args.data));
 
     if (component instanceof Container) {

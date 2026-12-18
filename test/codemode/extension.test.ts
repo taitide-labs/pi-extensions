@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as fc from "fast-check";
 import {
   createCodemodeExtension as createUpstreamCodemodeExtension,
   type ExtensionAPI,
@@ -174,7 +175,124 @@ describe("codemode data rendering helpers", () => {
     expect(formatDataSummary(null)).toContain("null");
   });
 
-  it("formats expanded JSON output with indentation", () => {
-    expect(formatDataExpanded({ a: 1 })).toBe('{\n  "a": 1\n}');
+  it("renders the screenshot case as a raw text block without escapes", () => {
+    const html =
+      '<!DOCTYPE html>\n<html lang="zh-CN">\n<body>\n\t<svg viewBox="0 0 1200 800"></svg>\n</body>\n</html>';
+    expect(formatDataExpanded({ path: "/tmp/pelican.html", html })).toBe(
+      [
+        "data:",
+        '  path: "/tmp/pelican.html"',
+        "  html: | 6 lines",
+        "    <!DOCTYPE html>",
+        '    <html lang="zh-CN">',
+        "    <body>",
+        '       <svg viewBox="0 0 1200 800"></svg>',
+        "    </body>",
+        "    </html>",
+      ].join("\n"),
+    );
+  });
+
+  it("renders nested multiline strings inside list items", () => {
+    const data = {
+      path: "src/app.ts",
+      edits: [
+        { oldText: 'const re = /"(\\w+)"/g;\nrun(re);', newText: "run(re, { dry: true });" },
+        { oldText: "export {}", newText: "export { run }" },
+      ],
+    };
+    expect(formatDataExpanded(data)).toBe(
+      [
+        "data:",
+        '  path: "src/app.ts"',
+        "  edits:",
+        "    - oldText: | 2 lines",
+        '        const re = /"(\\w+)"/g;',
+        "        run(re);",
+        '      newText: "run(re, { dry: true });"',
+        '    - oldText: "export {}"',
+        '      newText: "export { run }"',
+      ].join("\n"),
+    );
+  });
+
+  it("keeps scalars as JSON literals and prints escape-heavy single lines raw", () => {
+    const data = {
+      regex: '^\\s*"(TODO|FIXME)"',
+      limit: 50,
+      count: "50",
+      dryRun: false,
+      owner: null,
+      "x-y z": [],
+      meta: { authors: {}, matrix: [[1, 2], [3]] },
+    };
+    expect(formatDataExpanded(data)).toBe(
+      [
+        "data:",
+        "  regex: | 1 line",
+        '    ^\\s*"(TODO|FIXME)"',
+        "  limit: 50",
+        '  count: "50"',
+        "  dryRun: false",
+        "  owner: null",
+        '  "x-y z": []',
+        "  meta:",
+        "    authors: {}",
+        "    matrix:",
+        "      - - 1",
+        "        - 2",
+        "      - - 3",
+      ].join("\n"),
+    );
+  });
+
+  it("renders top-level strings, scalars, and arrays", () => {
+    expect(formatDataExpanded('set -e\necho "$f"')).toBe(
+      ["data: | 2 lines", "  set -e", '  echo "$f"'].join("\n"),
+    );
+    expect(formatDataExpanded("plain")).toBe('data: "plain"');
+    expect(formatDataExpanded(null)).toBe("data: null");
+    expect(formatDataExpanded(["a\nb", 1])).toBe(
+      ["data:", "  - | 2 lines", "    a", "    b", "  - 1"].join("\n"),
+    );
+  });
+
+  it("keeps strings with terminal control characters escaped", () => {
+    expect(formatDataExpanded({ log: '\u001b[31m"red"\n' })).toBe(
+      'data:\n  log: "\\u001b[31m\\"red\\"\\n"',
+    );
+  });
+
+  it("never truncates large payloads, like the expanded code view", () => {
+    const html = Array.from({ length: 5000 }, (_, i) => `<p data-i="${i}">row</p>`).join("\n");
+    const lines = formatDataExpanded({ html }).split("\n");
+    expect(lines).toHaveLength(5002);
+    expect(lines.at(-1)).toBe('    <p data-i="4999">row</p>');
+  });
+
+  it("preserves every line of raw text blocks", () => {
+    const rawText = fc
+      .array(fc.string({ unit: fc.constantFrom("a", " ", '"', "\\", "$", "{", "中") }), {
+        minLength: 2,
+        maxLength: 8,
+      })
+      .map((lines) => lines.join("\n"));
+    fc.assert(
+      fc.property(rawText, (text) => {
+        const [header, ...body] = formatDataExpanded({ text }).split("\n").slice(1);
+        expect(header).toBe(`  text: | ${text.split("\n").length} lines`);
+        expect(body.map((line) => line.slice(4))).toEqual(text.split("\n"));
+      }),
+    );
+  });
+
+  it("never emits control characters other than newlines", () => {
+    fc.assert(
+      fc.property(fc.jsonValue(), fc.string({ unit: "binary" }), (json, text) => {
+        const output = formatDataExpanded({ json, text });
+        // oxlint-disable-next-line no-control-regex -- asserts that no control characters reach the terminal.
+        expect(output).not.toMatch(/[\u0000-\u0009\u000B-\u001F]/);
+      }),
+    );
   });
 });
