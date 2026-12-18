@@ -267,13 +267,19 @@ describe("knowledge-cutoff extension end-to-end", () => {
     });
 
     const loadedPaths = loaded.extensions.map((ext) => ext.resolvedPath);
-    expect(loadedPaths.some((path) => path.endsWith("extensions/codemode/index.ts"))).toBe(true);
-    expect(loadedPaths.some((path) => path.endsWith("extensions/current-date/index.ts"))).toBe(
-      true,
+    const currentDateIndex = loadedPaths.findIndex((path) =>
+      path.endsWith("extensions/current-date/index.ts"),
     );
-    expect(loadedPaths.some((path) => path.endsWith("extensions/knowledge-cutoff/index.ts"))).toBe(
-      true,
+    const knowledgeCutoffIndex = loadedPaths.findIndex((path) =>
+      path.endsWith("extensions/knowledge-cutoff/index.ts"),
     );
+    const codemodeIndex = loadedPaths.findIndex((path) =>
+      path.endsWith("extensions/codemode/index.ts"),
+    );
+
+    expect(currentDateIndex).toBeGreaterThanOrEqual(0);
+    expect(knowledgeCutoffIndex).toBeGreaterThan(currentDateIndex);
+    expect(codemodeIndex).toBeGreaterThan(knowledgeCutoffIndex);
 
     runPiCliAcceptance({
       cwd,
