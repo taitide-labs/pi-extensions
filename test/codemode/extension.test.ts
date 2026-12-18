@@ -101,7 +101,8 @@ describe("codemode extension contract", () => {
 
     expect(tool.promptSnippet).toBe("Run JavaScript that calls other tools");
     expect(tool.promptGuidelines).toEqual([
-      "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips. Keep code and output compact; omit code comments.",
+      "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output in a single script instead of multiple round-trips.",
+      "Keep code and output compact without comments; separate logic (`code`) from payloads (`data`) to avoid nested JSON/JS/embedded-syntax escaping.",
     ]);
     expect(tool.description).toContain("QuickJS sandbox");
     expect(tool.description).toContain("## Scripts");
