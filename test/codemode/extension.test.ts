@@ -107,6 +107,7 @@ describe("codemode extension contract", () => {
     expect(tool.promptGuidelines).toEqual(upstreamTool.promptGuidelines);
     expect(tool.description).toContain("QuickJS sandbox");
     expect(tool.description).toContain("## Scripts");
+    expect(tool.description).toContain("separate logic (`code`) from payloads (`data`)");
     expect(tool.description).toContain("## Globals");
     expect(tool.description).toContain("## Call tools");
     expect(tool.description).toContain("## Find tools");

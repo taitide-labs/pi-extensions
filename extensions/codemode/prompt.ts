@@ -20,6 +20,8 @@ export const CODEMODE_DESCRIPTION = `Run JavaScript in a QuickJS sandbox as the 
 
 ## Scripts
 
+Keep \`code\` and output compact without comments; separate logic (\`code\`) from payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping.
+
 A script may start with an options directive. It must be the first line of \`code\`; an options directive anywhere else fails the call before the script runs:
 
 \`\`\`js
