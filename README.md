@@ -5,6 +5,8 @@
 ## 包含扩展
 
 - `extensions/codemode`：无侵入包装内置 `codemode`，新增可选 JSON 参数 `data` 并绑定为脚本顶层 `const data`，避免写入或编辑代码时的双重转义；同时支持通过 `~/.pi/agent/codemode.json` 统一管理普通工具与 MCP 工具的展开/折叠、自定义命名空间分组与命名空间下紧凑工具名展示。架构决策见 [ADR 目录](docs/adr/)。
+- `extensions/current-date`：在系统提示词中注入本地当前日期（`<current_date>YYYY-MM-DD</current_date>`），仅精确到天以保持 Prompt Cache 稳定。
+- `extensions/knowledge-cutoff`：通过 `~/.pi/agent/knowledge-cutoff.json` 将模型 ID 映射到知识库截止月份，在系统提示词中注入 `<knowledge_cutoff>YYYY-MM</knowledge_cutoff>`，并随 `/model` 切换动态更新。
 
 ## 安装与启用
 
@@ -52,6 +54,23 @@ pi install npm:@taitide/pi-extensions
 - `tools`：按精确名或 `*` 通配符覆写单个工具的 `inline` / `collapse`，优先级高于命名空间规则。
 - `defaultDisplay`（可选）：设为 `"collapse"` 可将未显式展开的普通工具默认折叠至兜底分组 `general`。
 - `maxNamespaceToolNames`（可选，默认 `20`）：单个已连接命名空间下列出的最大紧凑工具名数，超限截断加 `...`，设为 `0` 则不列工具名。
+
+### 可选：配置模型知识库截止时间
+
+如需向模型注入知识库截止月份，可在 `~/.pi/agent/knowledge-cutoff.json` 中配置模型 ID 映射（文件缺失时静默跳过；启动时读取一次以保持 Prompt Cache 稳定）：
+
+```json
+{
+  "models": {
+    "claude-opus-4-6": "2026-03",
+    "claude-sonnet-4-6*": "2026-03",
+    "openrouter/anthropic/claude-opus-4-6": "2026-03"
+  }
+}
+```
+
+- `models`：键支持精确模型 ID、`${provider}/${id}` 与 `*` 通配符（优先级：精确 `provider/id` > 精确 `id` > 字面量更长的通配符），值为 `YYYY-MM` 格式的月份字符串。
+- 切换至未命中映射的模型时，扩展会自动移除 `<knowledge_cutoff>` 段落。
 
 ## 开发与验证
 
