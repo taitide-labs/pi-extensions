@@ -40,7 +40,9 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/codemode/index.ts"
+      "./extensions/codemode/index.ts",
+      "./extensions/current-date/index.ts",
+      "./extensions/knowledge-cutoff/index.ts"
     ]
   }
 }
