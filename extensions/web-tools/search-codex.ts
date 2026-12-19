@@ -8,9 +8,23 @@ import {
   sanitizeSearchResponse,
 } from "./search-sanitize.ts";
 
-const CODEX_ALPHA_SEARCH_URL = "https://chatgpt.com/backend-api/codex/alpha/search";
 const CODEX_ORIGINATOR = "codex_cli_rs";
 const OPENAI_AUTH_CLAIM = "https://api.openai.com/auth";
+
+const STRIPPED_UPSTREAM_HEADERS = new Set([
+  "accept",
+  "authorization",
+  "chatgpt-account-id",
+  "content-type",
+  "conversation_id",
+  "openai-beta",
+  "originator",
+  "session_id",
+  "user-agent",
+  "x-codex-beta-features",
+  "x-codex-turn-state",
+  "x-openai-internal-codex-responses-lite",
+]);
 
 export interface WebSearchInput {
   readonly queries: readonly string[];
@@ -18,9 +32,12 @@ export interface WebSearchInput {
   readonly domains?: readonly string[];
 }
 
-export interface CodexCredentials {
-  readonly accessToken: string;
-  readonly accountId: string;
+export interface ResolvedSearchTarget {
+  readonly url: string;
+  readonly modelId: string;
+  readonly apiKey?: string;
+  readonly accountId?: string;
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 export interface CodexEnvironment {
@@ -44,6 +61,8 @@ export interface ExecuteCodexSearchOptions {
   readonly env?: CodexEnvironment;
   readonly signal?: AbortSignal;
 }
+
+type SearchModelRegistry = Pick<ExtensionContext["modelRegistry"], "find" | "getApiKeyAndHeaders">;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -131,35 +150,156 @@ export function extractChatGptAccountId(accessToken: string): string {
   return accountId;
 }
 
-export async function resolveCodexCredentials(
-  modelRegistry: Pick<ExtensionContext["modelRegistry"], "getProviderAuth">,
-): Promise<CodexCredentials> {
-  const authResult = await modelRegistry.getProviderAuth("openai-codex");
-  const accessToken = authResult?.auth.apiKey?.trim();
+function tryExtractChatGptAccountId(accessToken: string | undefined): string | undefined {
   if (!accessToken) {
+    return undefined;
+  }
+  try {
+    return extractChatGptAccountId(accessToken);
+  } catch {
+    return undefined;
+  }
+}
+
+export function resolveAlphaSearchUrl(baseUrl: string, api?: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl.trim());
+  } catch {
+    throw new Error(`Invalid search provider baseUrl: ${baseUrl}`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(
-      'OpenAI Codex credentials not found. Run "pi auth login openai-codex" to sign in.',
+      `Unsupported search provider baseUrl protocol "${parsed.protocol}". Only http and https are allowed.`,
     );
   }
-  const accountId = extractChatGptAccountId(accessToken);
-  return { accessToken, accountId };
+
+  const pathname = parsed.pathname.replace(/\/+$/, "");
+  if (pathname.endsWith("/alpha/search")) {
+    parsed.pathname = pathname;
+    return parsed.toString();
+  }
+  if (pathname.endsWith("/responses")) {
+    parsed.pathname = `${pathname.slice(0, -"/responses".length)}/alpha/search`;
+    return parsed.toString();
+  }
+  if (pathname.endsWith("/chat/completions")) {
+    parsed.pathname = `${pathname.slice(0, -"/chat/completions".length)}/alpha/search`;
+    return parsed.toString();
+  }
+
+  const isCodexBackend =
+    api === "openai-codex-responses" ||
+    (parsed.hostname.toLowerCase() === "chatgpt.com" && pathname === "/backend-api");
+  if (isCodexBackend) {
+    parsed.pathname = pathname.endsWith("/codex")
+      ? `${pathname}/alpha/search`
+      : `${pathname}/codex/alpha/search`;
+    return parsed.toString();
+  }
+
+  parsed.pathname = `${pathname || "/v1"}/alpha/search`;
+  return parsed.toString();
+}
+
+function collectProviderHeaders(
+  modelHeaders: Readonly<Record<string, string>> | undefined,
+  authHeaders: Readonly<Record<string, string | null>> | undefined,
+): Record<string, string> {
+  const merged = new Map<string, { name: string; value: string }>();
+
+  if (modelHeaders) {
+    for (const [name, value] of Object.entries(modelHeaders)) {
+      const lower = name.toLowerCase();
+      if (!STRIPPED_UPSTREAM_HEADERS.has(lower)) {
+        merged.set(lower, { name, value });
+      }
+    }
+  }
+
+  if (authHeaders) {
+    for (const [name, value] of Object.entries(authHeaders)) {
+      const lower = name.toLowerCase();
+      if (STRIPPED_UPSTREAM_HEADERS.has(lower)) {
+        continue;
+      }
+      if (value === null) {
+        merged.delete(lower);
+      } else {
+        merged.set(lower, { name, value });
+      }
+    }
+  }
+
+  const result: Record<string, string> = {};
+  for (const { name, value } of merged.values()) {
+    result[name] = value;
+  }
+  return result;
+}
+
+export async function resolveSearchTarget(
+  config: SearchConfig,
+  modelRegistry: SearchModelRegistry,
+): Promise<ResolvedSearchTarget> {
+  if (!config.model) {
+    throw new Error(
+      'search.model is not configured. Set { "search": { "model": "provider/model-id" } } in ~/.pi/agent/web-tools.json.',
+    );
+  }
+
+  const { provider, id } = config.model;
+  const model = modelRegistry.find(provider, id);
+  if (!model) {
+    throw new Error(`Search model not found in pi registry: "${provider}/${id}"`);
+  }
+
+  const auth = await modelRegistry.getApiKeyAndHeaders(model);
+  if (!auth.ok) {
+    throw new Error(`Search model auth failed for "${provider}/${id}": ${auth.error}`);
+  }
+
+  const rawBaseUrl = auth.baseUrl ?? model.baseUrl;
+  if (!rawBaseUrl) {
+    throw new Error(`Search model "${provider}/${id}" has no baseUrl configured`);
+  }
+
+  const url = resolveAlphaSearchUrl(rawBaseUrl, model.api);
+  const apiKey = auth.apiKey?.trim() || undefined;
+  const isOfficialChatGptCodex = new URL(url).hostname.toLowerCase() === "chatgpt.com";
+
+  let accountId: string | undefined;
+  if (isOfficialChatGptCodex) {
+    if (!apiKey) {
+      throw new Error(
+        `OpenAI Codex credentials not found for "${provider}/${id}". Run "pi auth login ${provider}" to sign in.`,
+      );
+    }
+    accountId = extractChatGptAccountId(apiKey);
+  } else if (model.api === "openai-codex-responses") {
+    accountId = tryExtractChatGptAccountId(apiKey);
+  }
+
+  const headers = collectProviderHeaders(model.headers, auth.headers);
+
+  return {
+    url,
+    modelId: model.id,
+    ...(apiKey !== undefined ? { apiKey } : {}),
+    ...(accountId !== undefined ? { accountId } : {}),
+    headers,
+  };
 }
 
 export function buildAlphaSearchRequest(
   input: WebSearchInput,
   config: SearchConfig,
-  credentials: CodexCredentials,
+  target: ResolvedSearchTarget,
   options?: {
     readonly requestId?: string;
     readonly env?: CodexEnvironment;
   },
 ): BuiltSearchRequest {
-  if (!config.model) {
-    throw new Error(
-      'search.model is not configured. Set { "search": { "model": "<model-slug>" } } in ~/.pi/agent/web-tools.json.',
-    );
-  }
-
   const normalizedQueries = input.queries.map((q) => q.trim()).filter((q) => q.length > 0);
   if (normalizedQueries.length === 0) {
     throw new Error("queries must contain at least one non-empty query");
@@ -195,7 +335,7 @@ export function buildAlphaSearchRequest(
 
   const body: Record<string, unknown> = {
     id: options?.requestId ?? randomUUID(),
-    model: config.model,
+    model: target.modelId,
     commands: {
       search_query: searchQueryItems,
     },
@@ -204,8 +344,9 @@ export function buildAlphaSearchRequest(
   };
 
   const headers: Record<string, string> = {
-    Authorization: `Bearer ${credentials.accessToken}`,
-    "chatgpt-account-id": credentials.accountId,
+    ...target.headers,
+    ...(target.apiKey !== undefined ? { Authorization: `Bearer ${target.apiKey}` } : {}),
+    ...(target.accountId !== undefined ? { "chatgpt-account-id": target.accountId } : {}),
     originator: CODEX_ORIGINATOR,
     "User-Agent": buildCodexUserAgent(config.codexVersion, options?.env),
     "Content-Type": "application/json",
@@ -213,7 +354,7 @@ export function buildAlphaSearchRequest(
   };
 
   return {
-    url: CODEX_ALPHA_SEARCH_URL,
+    url: target.url,
     method: "POST",
     redirect: "error",
     headers,
@@ -221,7 +362,7 @@ export function buildAlphaSearchRequest(
   };
 }
 
-function redactSecret(text: string, secret: string): string {
+function redactSecret(text: string, secret: string | undefined): string {
   if (!secret) {
     return text;
   }
@@ -231,12 +372,12 @@ function redactSecret(text: string, secret: string): string {
 export async function executeCodexSearch(
   input: WebSearchInput,
   config: SearchConfig,
-  modelRegistry: Pick<ExtensionContext["modelRegistry"], "getProviderAuth">,
+  modelRegistry: SearchModelRegistry,
   options?: ExecuteCodexSearchOptions,
 ): Promise<CleanSearchResult> {
   options?.signal?.throwIfAborted();
-  const credentials = await resolveCodexCredentials(modelRegistry);
-  const request = buildAlphaSearchRequest(input, config, credentials, {
+  const target = await resolveSearchTarget(config, modelRegistry);
+  const request = buildAlphaSearchRequest(input, config, target, {
     requestId: options?.createRequestId?.(),
     env: options?.env,
   });
@@ -257,14 +398,14 @@ export async function executeCodexSearch(
   } catch (error) {
     const rawMessage = error instanceof Error ? error.message : String(error);
     throw new Error(
-      `OpenAI alpha/search request failed: ${redactSecret(rawMessage, credentials.accessToken)}`,
+      `OpenAI alpha/search request failed: ${redactSecret(rawMessage, target.apiKey)}`,
       { cause: error },
     );
   }
 
   const responseText = await response.text();
   if (!response.ok) {
-    const snippet = redactSecret(responseText.slice(0, 400).trim(), credentials.accessToken);
+    const snippet = redactSecret(responseText.slice(0, 400).trim(), target.apiKey);
     throw new Error(`OpenAI alpha/search HTTP ${response.status}${snippet ? `: ${snippet}` : ""}`);
   }
 

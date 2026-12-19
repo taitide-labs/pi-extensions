@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import type {
   ExtensionAPI,
   ExtensionToolContext,
@@ -19,6 +20,21 @@ function makeFakeCodexJwt(accountId: string): string {
     JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: accountId } }),
   ).toString("base64url");
   return `${header}.${payload}.sig`;
+}
+
+function makeCodexModel(id: string): Model<Api> {
+  return {
+    id,
+    name: id,
+    api: "openai-codex-responses",
+    provider: "openai-codex",
+    baseUrl: "https://chatgpt.com/backend-api",
+    reasoning: true,
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: 128_000,
+    maxTokens: 16_384,
+  };
 }
 
 function registerToolsForTest(
@@ -68,7 +84,10 @@ describe("web-tools extension integration", () => {
       async () => new Response("unused", { status: 200 }),
       { preconnect: globalThis.fetch.preconnect },
     );
-    const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch);
+    const { dir, tools } = registerToolsForTest(
+      { search: { model: "openai-codex/gpt-6-luna" } },
+      mockFetch,
+    );
     try {
       const searchTool = tools.get("web_search");
       const fetchTool = tools.get("web_fetch");
@@ -87,6 +106,7 @@ describe("web-tools extension integration", () => {
 
   test("tool output block shapes match snapshot for raw and truncated modes", async () => {
     const token = makeFakeCodexJwt("acct_snap_1");
+    const codexModel = makeCodexModel("gpt-6-luna");
     const longPage = "# Guide\n\n" + "Line of documentation content.\n".repeat(40);
     const longSearchOutput = "Detailed search finding line.\n".repeat(30);
     const mockFetch: typeof globalThis.fetch = Object.assign(
@@ -128,10 +148,14 @@ describe("web-tools extension integration", () => {
       { preconnect: globalThis.fetch.preconnect },
     );
 
-    const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch, {
-      maxOutputBytes: 500,
-      writeFullOutput: (_content, prefix) => `/tmp/${prefix}-snapshot.md`,
-    });
+    const { dir, tools } = registerToolsForTest(
+      { search: { model: "openai-codex/gpt-6-luna" } },
+      mockFetch,
+      {
+        maxOutputBytes: 500,
+        writeFullOutput: (_content, prefix) => `/tmp/${prefix}-snapshot.md`,
+      },
+    );
     try {
       const searchTool = tools.get("web_search");
       const fetchTool = tools.get("web_fetch");
@@ -140,7 +164,9 @@ describe("web-tools extension integration", () => {
       }
       const fakeCtx = {
         modelRegistry: {
-          getProviderAuth: async () => ({ auth: { apiKey: token }, source: "OAuth" }),
+          find: (provider: string, id: string) =>
+            provider === "openai-codex" && id === "gpt-6-luna" ? codexModel : undefined,
+          getApiKeyAndHeaders: async () => ({ ok: true, apiKey: token }),
         },
       } as unknown as ExtensionToolContext;
 
@@ -206,6 +232,7 @@ describe("web-tools extension integration", () => {
 
   test("web_fetch falls back to HTML when text/markdown returns a near-empty shell, and both tools spill truncated output to disk", async () => {
     const token = makeFakeCodexJwt("acct_spill_1");
+    const codexModel = makeCodexModel("gpt-6-luna");
     const accepts: string[] = [];
     const mockFetch: typeof globalThis.fetch = Object.assign(
       async (input: string | URL | Request, init?: RequestInit) => {
@@ -244,9 +271,13 @@ describe("web-tools extension integration", () => {
       { preconnect: globalThis.fetch.preconnect },
     );
 
-    const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch, {
-      maxOutputBytes: 500,
-    });
+    const { dir, tools } = registerToolsForTest(
+      { search: { model: "openai-codex/gpt-6-luna" } },
+      mockFetch,
+      {
+        maxOutputBytes: 500,
+      },
+    );
     const savedPaths: string[] = [];
     try {
       const searchTool = tools.get("web_search");
@@ -256,7 +287,9 @@ describe("web-tools extension integration", () => {
       }
       const fakeCtx = {
         modelRegistry: {
-          getProviderAuth: async () => ({ auth: { apiKey: token }, source: "OAuth" }),
+          find: (provider: string, id: string) =>
+            provider === "openai-codex" && id === "gpt-6-luna" ? codexModel : undefined,
+          getApiKeyAndHeaders: async () => ({ ok: true, apiKey: token }),
         },
       } as unknown as ExtensionToolContext;
 
