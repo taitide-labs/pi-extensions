@@ -4,8 +4,13 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 type SearchContextSize = "low" | "medium" | "high";
 
+export interface SearchModelRef {
+  readonly provider: string;
+  readonly id: string;
+}
+
 export interface SearchConfig {
-  readonly model?: string;
+  readonly model?: SearchModelRef;
   readonly contextSize?: SearchContextSize;
   readonly maxOutputTokens: number;
   readonly timeoutMs: number;
@@ -99,6 +104,29 @@ function parseSearchContextSize(
   return { ok: true, value };
 }
 
+export function parseSearchModelRef(
+  value: unknown,
+  field: string,
+): { ok: true; value: SearchModelRef | undefined } | { ok: false; error: string } {
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (typeof value !== "string" || value.trim().length === 0) {
+    return { ok: false, error: `${field} must use "provider/model-id" format` };
+  }
+  const trimmed = value.trim();
+  const slashIndex = trimmed.indexOf("/");
+  if (slashIndex <= 0 || slashIndex >= trimmed.length - 1) {
+    return { ok: false, error: `${field} must use "provider/model-id" format` };
+  }
+  const provider = trimmed.slice(0, slashIndex).trim();
+  const id = trimmed.slice(slashIndex + 1).trim();
+  if (!provider || !id || /\s/.test(provider)) {
+    return { ok: false, error: `${field} must use "provider/model-id" format` };
+  }
+  return { ok: true, value: { provider, id } };
+}
+
 function parseNonEmptyString(
   value: unknown,
   field: string,
@@ -122,7 +150,7 @@ function parseSearchConfig(
     return { ok: false, error: "search must be an object" };
   }
 
-  const model = parseNonEmptyString(raw.model, "search.model");
+  const model = parseSearchModelRef(raw.model, "search.model");
   if (!model.ok) {
     return model;
   }
