@@ -7,6 +7,7 @@
 - `extensions/codemode`：无侵入包装内置 `codemode`，新增可选 JSON 参数 `data` 并绑定为脚本顶层 `const data`，避免写入或编辑代码时的双重转义；同时支持通过 `~/.pi/agent/codemode.json` 统一管理普通工具与 MCP 工具的展开/折叠、自定义命名空间分组与命名空间下紧凑工具名展示。架构决策见 [ADR 目录](docs/adr/)。
 - `extensions/current-date`：在系统提示词中注入本地当前日期（`<current_date>YYYY-MM-DD</current_date>`），仅在启动或重载时读取一次以保持 Prompt Cache 稳定。
 - `extensions/knowledge-cutoff`：通过 `~/.pi/agent/knowledge-cutoff.json` 将模型 ID 映射到知识库截止月份，在系统提示词中注入 `<knowledge_cutoff>YYYY-MM</knowledge_cutoff>`，并随 `/model` 切换动态更新。
+- `extensions/web-tools`：提供 `web_search`（通过 OpenAI Codex `alpha/search` 隔离搜索并清洗特殊标记）与 `fetch_content`（优先 `text/markdown` 内容协商，HTML 通过 `defuddle` 抽取干净 Markdown，支持按 `prompt` 总结），默认输出纯 Markdown。
 
 ## 安装与启用
 
@@ -71,6 +72,37 @@ pi install npm:@taitide/pi-extensions
 
 - `models`：键支持精确模型 ID、`${provider}/${id}` 与 `*` 通配符（优先级：精确 `provider/id` > 精确 `id` > 字面量更长的通配符），值为 `YYYY-MM` 格式的月份字符串。
 - 切换至未命中映射的模型时，扩展会自动移除 `<knowledge_cutoff>` 段落。
+
+### 可选：配置网络搜索与网页读取
+
+如需使用 `web_search` 与 `fetch_content`，先执行 `pi auth login openai-codex` 完成 Codex OAuth 登录，再在 `~/.pi/agent/web-tools.json` 中配置模型与参数限制（不硬编码模型 ID）：
+
+```json
+{
+  "search": {
+    "model": "gpt-6-luna",
+    "maxOutputTokens": 4000,
+    "timeoutMs": 60000,
+    "codexVersion": "0.118.0",
+    "autoSummary": {
+      "enabled": false,
+      "model": "openai-codex/gpt-6-luna:off",
+      "maxOutputTokens": 1500
+    }
+  },
+  "fetch": {
+    "timeoutMs": 15000,
+    "maxBytes": 5242880,
+    "maxChars": 30000,
+    "summaryModel": "openai-codex/gpt-6-luna:off",
+    "summaryMaxOutputTokens": 2000
+  }
+}
+```
+
+- `search.model`：传给 OpenAI Codex `alpha/search` 的模型 slug；请求自动复用并续期 pi 的 `openai-codex` OAuth 凭证，使用 Codex CLI 对齐的隔离请求头且不发送对话历史。
+- `search.autoSummary`：可选自动总结开关；设为 `true` 时使用配置的 pi 模型（`provider/model[:thinking]`）总结清洗后的搜索结果。
+- `fetch.summaryModel`：调用 `fetch_content` 并传入 `prompt` 时使用的总结模型（省略时使用当前会话模型）；遇到仅支持 JavaScript 渲染的 SPA 空壳或 Cloudflare 挑战页时直接失败，不做隐式兜底。
 
 ## 开发与验证
 
