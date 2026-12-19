@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/taitide-labs/pi-extensions/compare/v0.6.0...v0.7.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **codemode:** 将 data 升级为前置强类型字符串条目数组 ([#44](https://github.com/taitide-labs/pi-extensions/issues/44))
+
+### Code Refactoring
+
+* **codemode:** 将 data 升级为前置强类型字符串条目数组 ([#44](https://github.com/taitide-labs/pi-extensions/issues/44)) ([@superxxl](https://github.com/superxxl)) ([8c03313](https://github.com/taitide-labs/pi-extensions/commit/8c03313537fd0f25d5b2fbf21c27d347036c1f1c))
+
 ## [0.6.0](https://github.com/taitide-labs/pi-extensions/compare/v0.5.0...v0.6.0) (2026-12-19)
 
 
