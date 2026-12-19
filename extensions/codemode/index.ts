@@ -8,14 +8,20 @@ import {
   type PendingNamespace,
   type ToolDefinition,
   type ToolInfo,
+  type ToolLoadout,
 } from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
 import {
   composeCodemodeSection,
   renderCollapsedNamespacesSection,
   resolveCatalog,
+  resolveToolDisplayForTool,
 } from "./catalog.ts";
-import { type ConfigLoadResult, loadCodemodeCatalogConfig } from "./config.ts";
+import {
+  type CodemodeCatalogConfig,
+  type ConfigLoadResult,
+  loadCodemodeCatalogConfig,
+} from "./config.ts";
 import { injectDataIntoScript } from "./inject.ts";
 import {
   CODEMODE_DATA_PARAMETERS,
@@ -48,13 +54,72 @@ function isNativeCodemodeTool<TDetails, TState>(
 function wrapCodemodeToolDefinition<TDetails, TState>(
   tool: ToolDefinition<NativeCodemodeSchema, TDetails, TState>,
   getCustomNamespaceTools: () => Readonly<Record<string, readonly string[]>>,
+  config: CodemodeCatalogConfig,
+  withModeOverride: <T>(mode: "on" | "only", fn: () => T) => T,
 ): ToolDefinition<typeof CODEMODE_DATA_PARAMETERS, TDetails, TState> {
-  const { prepareArguments: _ignoredPrepareArguments, ...rest } = tool;
+  const {
+    prepareArguments: _ignoredPrepareArguments,
+    prepareLoadout: nativePrepareLoadout,
+    ...rest
+  } = tool;
   return {
     ...rest,
     description: CODEMODE_DESCRIPTION,
     parameters: CODEMODE_DATA_PARAMETERS,
     constrainedSampling: false,
+    ...(nativePrepareLoadout
+      ? {
+          prepareLoadout(loadout) {
+            const changes = nativePrepareLoadout(loadout);
+            if (!changes?.hiddenDeclarations?.length) {
+              return changes;
+            }
+
+            const hiddenDeclarations: string[] = [];
+            const promotedDirectNames = new Set<string>();
+
+            for (const name of changes.hiddenDeclarations) {
+              const display = resolveToolDisplayForTool(
+                {
+                  name,
+                  exposure: loadout.getExposure(name),
+                  namespace: loadout.getNamespace(name),
+                },
+                config,
+              );
+              if (display === "direct") {
+                promotedDirectNames.add(name);
+              } else {
+                hiddenDeclarations.push(name);
+              }
+            }
+
+            if (promotedDirectNames.size === 0) {
+              return changes;
+            }
+
+            const directLoadout: ToolLoadout = {
+              ...loadout,
+              declared: loadout.declared.filter((declaredTool) =>
+                promotedDirectNames.has(declaredTool.name),
+              ),
+            };
+            const annotated = withModeOverride("on", () => nativePrepareLoadout(directLoadout));
+            const mergedDescriptions =
+              changes.descriptions || annotated?.descriptions
+                ? { ...changes.descriptions, ...annotated?.descriptions }
+                : undefined;
+
+            return {
+              ...changes,
+              hiddenDeclarations,
+              ...(mergedDescriptions && Object.keys(mergedDescriptions).length > 0
+                ? { descriptions: mergedDescriptions }
+                : {}),
+            };
+          },
+        }
+      : {}),
     execute(toolCallId, params: CodemodeDataInput, signal, onUpdate, ctx) {
       const injectedCode = injectDataIntoScript(
         params.code,
@@ -70,11 +135,22 @@ function wrapCodemodeToolDefinition<TDetails, TState>(
 function createInterceptingApi(
   pi: ExtensionAPI,
   configLoadResult: ConfigLoadResult,
-  options?: CodemodeWithDataOptions,
+  optionMode?: CodemodeExtensionOptions["mode"],
 ): ExtensionAPI {
   let latestCustomNamespaceTools: Readonly<Record<string, readonly string[]>> = {};
   let scopedOverride: ScopedNativeApiOverride | undefined;
+  let scopedModeOverride: "on" | "only" | undefined;
   let warnedInvalidConfig = false;
+
+  const withModeOverride = <T>(mode: "on" | "only", fn: () => T): T => {
+    const previous = scopedModeOverride;
+    scopedModeOverride = mode;
+    try {
+      return fn();
+    } finally {
+      scopedModeOverride = previous;
+    }
+  };
 
   const notifyInvalidConfigOnce = (ctx: ExtensionContext) => {
     if (warnedInvalidConfig || configLoadResult.status !== "invalid") {
@@ -104,7 +180,7 @@ function createInterceptingApi(
       return nativeHandler(event, ctx);
     }
 
-    const mode = options?.mode ?? (pi.getSettings().codemode?.mode === "only" ? "only" : "on");
+    const mode = optionMode ?? (pi.getSettings().codemode?.mode === "only" ? "only" : "on");
     const resolved = resolveCatalog(
       pi.getAllTools(),
       pi.getPendingNamespaces(),
@@ -184,14 +260,17 @@ function createInterceptingApi(
       if (property === "getSettings") {
         return () => {
           const settings = target.getSettings();
-          if (!scopedOverride) {
+          const effectiveMode =
+            scopedModeOverride ??
+            (scopedOverride ? "only" : (optionMode ?? settings.codemode?.mode));
+          if (effectiveMode === settings.codemode?.mode) {
             return settings;
           }
           return {
             ...settings,
             codemode: {
               ...settings.codemode,
-              mode: "only",
+              mode: effectiveMode,
             },
           };
         };
@@ -202,7 +281,12 @@ function createInterceptingApi(
         ) => {
           if (isNativeCodemodeTool(tool)) {
             return target.registerTool(
-              wrapCodemodeToolDefinition(tool, () => latestCustomNamespaceTools),
+              wrapCodemodeToolDefinition(
+                tool,
+                () => latestCustomNamespaceTools,
+                configLoadResult.config,
+                withModeOverride,
+              ),
             );
           }
           return target.registerTool(tool);
@@ -227,10 +311,11 @@ function createInterceptingApi(
 export function createCodemodeWithDataExtension(
   options?: CodemodeWithDataOptions,
 ): ExtensionFactory {
-  const nativeFactory = createCodemodeExtension(options);
+  const { configPath, mode: optionMode, ...nativeOptions } = options ?? {};
+  const nativeFactory = createCodemodeExtension(nativeOptions);
   return (pi) => {
-    const configLoadResult = loadCodemodeCatalogConfig(options?.configPath);
-    return nativeFactory(createInterceptingApi(pi, configLoadResult, options));
+    const configLoadResult = loadCodemodeCatalogConfig(configPath);
+    return nativeFactory(createInterceptingApi(pi, configLoadResult, optionMode));
   };
 }
 

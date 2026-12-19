@@ -74,9 +74,38 @@ describe("codemode catalog config loading", () => {
     }
   });
 
+  it("accepts hide and direct display modes across defaultDisplay, namespaces, and tools", () => {
+    const parsed = parseCodemodeCatalogConfig({
+      defaultDisplay: "hide",
+      namespaces: {
+        shell: { description: "Shell", display: "direct", tools: ["bash"] },
+        noisy: { display: "hide", tools: ["bg_*"] },
+      },
+      tools: {
+        read: { display: "inline" },
+        write: { display: "collapse" },
+        edit: { display: "hide" },
+        subagent: { display: "direct" },
+      },
+    });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.config.defaultDisplay).toBe("hide");
+      expect(parsed.config.namespaces.shell?.display).toBe("direct");
+      expect(parsed.config.namespaces.noisy?.display).toBe("hide");
+      expect(parsed.config.tools.edit?.display).toBe("hide");
+      expect(parsed.config.tools.subagent?.display).toBe("direct");
+    }
+  });
+
   it("returns invalid status on schema violations and never throws", () => {
     expect(parseCodemodeCatalogConfig({ maxNamespaceToolNames: -1 }).ok).toBe(false);
-    expect(parseCodemodeCatalogConfig({ defaultDisplay: "hidden" }).ok).toBe(false);
+    const badDefault = parseCodemodeCatalogConfig({ defaultDisplay: "hidden" });
+    expect(badDefault.ok).toBe(false);
+    if (!badDefault.ok) {
+      expect(badDefault.error).toContain('"hide"');
+      expect(badDefault.error).toContain('"direct"');
+    }
     expect(parseCodemodeCatalogConfig({ tools: { edit: { display: "bad" } } }).ok).toBe(false);
     expect(parseCodemodeCatalogConfig({ namespaces: { fs: { tools: [""] } } }).ok).toBe(false);
 

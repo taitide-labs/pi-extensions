@@ -154,6 +154,100 @@ describe("codemode catalog classification & rendering", () => {
     expect(renderCollapsedNamespacesSection(resolved.namespaceGroups, 0)).toMatchSnapshot();
   });
 
+  it("omits tools and pending namespaces configured as hide from the codemode catalog", () => {
+    const tools = [
+      makeTool("read"),
+      makeTool("bg_wait"),
+      makeTool("subagent_launch"),
+      makeTool("mcp__noise__ping", "codemode", { name: "noise", description: "Noisy server" }),
+    ];
+    const config: CodemodeCatalogConfig = {
+      maxNamespaceToolNames: 20,
+      namespaces: {
+        hidden_custom: { display: "hide", tools: ["subagent_*"] },
+        noise: { display: "hide" },
+        pending_hidden: { display: "hide" },
+      },
+      tools: {
+        bg_wait: { display: "hide" },
+      },
+    };
+
+    const resolved = resolveCatalog(
+      tools,
+      [
+        makePending("pending_hidden", "Hidden pending"),
+        makePending("pending_visible", "Visible pending"),
+      ],
+      new Set(["read", "bg_wait", "subagent_launch"]),
+      "only",
+      config,
+    );
+
+    expect(resolved.inlineTools.map((t) => t.name)).toEqual(["read"]);
+    expect(resolved.namespaceGroups.map((g) => g.name)).toEqual(["pending_visible"]);
+    expect(resolved.customNamespaceTools).toEqual({});
+  });
+
+  it("omits pending namespaces when defaultDisplay is hide unless explicitly overridden", () => {
+    const config: CodemodeCatalogConfig = {
+      defaultDisplay: "hide",
+      maxNamespaceToolNames: 20,
+      namespaces: {
+        allowed: { display: "collapse" },
+      },
+      tools: {},
+    };
+
+    const resolved = resolveCatalog(
+      [],
+      [makePending("allowed", "Allowed"), makePending("blocked", "Blocked")],
+      new Set(),
+      "only",
+      config,
+    );
+
+    expect(resolved.namespaceGroups.map((g) => g.name)).toEqual(["allowed"]);
+  });
+
+  it("omits active direct tools configured as direct and falls back to collapse for inactive codemode/deferred tools", () => {
+    const tools = [
+      makeTool("read"),
+      makeTool("bash"),
+      makeTool("mcp__direct_srv__ping", "direct", {
+        name: "direct_srv",
+        description: "Direct MCP",
+      }),
+      makeTool("mcp__cm_srv__query", "deferred", {
+        name: "cm_srv",
+        description: "Codemode MCP",
+      }),
+    ];
+    const config: CodemodeCatalogConfig = {
+      maxNamespaceToolNames: 20,
+      namespaces: {
+        shell: { display: "direct", tools: ["bash"] },
+      },
+      tools: {
+        mcp__direct_srv__ping: { display: "direct" },
+        mcp__cm_srv__query: { display: "direct" },
+      },
+    };
+
+    const resolved = resolveCatalog(
+      tools,
+      [],
+      new Set(["read", "bash", "mcp__direct_srv__ping"]),
+      "only",
+      config,
+    );
+
+    expect(resolved.inlineTools.map((t) => t.name)).toEqual(["read"]);
+    expect(resolved.namespaceGroups.map((g) => g.name)).toEqual(["cm_srv"]);
+    expect(resolved.namespaceGroups[0]?.tools.map((t) => t.name)).toEqual(["mcp__cm_srv__query"]);
+    expect(resolved.customNamespaceTools).toEqual({});
+  });
+
   it("never moves MCP tools out of their native namespace even if a custom namespace glob matches", () => {
     const tools = [
       makeTool("mcp__github__list_issues", "codemode", { name: "github", description: "GitHub" }),
@@ -184,7 +278,13 @@ describe("codemode catalog classification & rendering", () => {
           maxLength: 80,
         }),
         fc.integer({ min: 0, max: 25 }),
-        fc.constantFrom<"inline" | "collapse" | undefined>(undefined, "inline", "collapse"),
+        fc.constantFrom<"inline" | "collapse" | "hide" | "direct" | undefined>(
+          undefined,
+          "inline",
+          "collapse",
+          "hide",
+          "direct",
+        ),
         (specs, maxNames, defaultDisplay) => {
           const tools: CatalogToolInput[] = specs.map((spec) =>
             spec.isMcp
@@ -203,7 +303,10 @@ describe("codemode catalog classification & rendering", () => {
             },
             tools: {
               tool_2: { display: "inline" },
+              tool_3: { display: "hide" },
+              tool_4: { display: "direct" },
               "mcp__srv1__op_1*": { display: "inline" },
+              "mcp__srv2__op_2*": { display: "hide" },
             },
           };
 
@@ -219,7 +322,11 @@ describe("codemode catalog classification & rendering", () => {
           const combined = [...inlineNames, ...collapsedNames];
 
           expect(new Set(combined).size).toBe(combined.length);
-          expect(new Set(combined)).toEqual(new Set(tools.map((t) => t.name)));
+          for (const name of combined) {
+            expect(tools.some((t) => t.name === name)).toBe(true);
+          }
+          expect(combined).not.toContain("tool_3");
+          expect(combined).not.toContain("tool_4");
 
           if (renderedFirst && maxNames > 0) {
             const toolLines = renderedFirst.split("\n").filter((line) => line.startsWith("  - "));
