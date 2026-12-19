@@ -80,19 +80,12 @@ exports[`web-tools extension integration registered tool schemas and description
 
 exports[`web-tools extension integration registered tool schemas and descriptions match snapshot: fetch_content tool definition 1`] = `
 {
-  "description": "Fetch a web page as Markdown, or answer a prompt from its content. Truncated pages save the full Markdown to a temp file for follow-up reads.",
+  "description": "Fetch a web page as Markdown, or answer a prompt from its content.",
   "executionMode": "parallel",
   "label": "Fetch Content",
   "name": "fetch_content",
   "parameters": {
     "properties": {
-      "maxChars": {
-        "description": "Maximum inline size returned when prompt is omitted.",
-        "minimum": 500,
-        "type": "integer",
-        "~kind": "Integer",
-        "~optional": true,
-      },
       "prompt": {
         "description": "Question or extraction instruction to answer from the fetched page.",
         "minLength": 1,

@@ -173,9 +173,11 @@ describe("web-tools extension integration", () => {
       { preconnect: globalThis.fetch.preconnect },
     );
 
-    const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch, {
-      writeFullOutput: () => "/tmp/pi-fetch-snapshot.md",
-    });
+    const { dir, tools } = registerToolsForTest(
+      { search: { model: "gpt-6-luna" }, fetch: { maxChars: 500 } },
+      mockFetch,
+      { writeFullOutput: () => "/tmp/pi-fetch-snapshot.md" },
+    );
     try {
       const searchTool = tools.get("web_search");
       const fetchTool = tools.get("fetch_content");
@@ -221,7 +223,7 @@ describe("web-tools extension integration", () => {
       );
       const truncFetch = await fetchTool.execute(
         "snap-f-trunc",
-        { url: "https://example.com/long", maxChars: 500 },
+        { url: "https://example.com/long" },
         undefined,
         undefined,
         fakeCtx,
@@ -422,7 +424,7 @@ describe("web-tools extension integration", () => {
       { preconnect: globalThis.fetch.preconnect },
     );
 
-    const { dir, tools } = registerToolsForTest({}, mockFetch);
+    const { dir, tools } = registerToolsForTest({ fetch: { maxChars: 500 } }, mockFetch);
     let savedPath: string | undefined;
     try {
       const fetchTool = tools.get("fetch_content");
@@ -446,7 +448,7 @@ describe("web-tools extension integration", () => {
 
       const truncRes = await fetchTool.execute(
         "call-trunc",
-        { url: "https://long.example.com/doc", maxChars: 500 },
+        { url: "https://long.example.com/doc" },
         undefined,
         undefined,
         fakeCtx,

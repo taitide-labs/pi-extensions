@@ -63,12 +63,6 @@ const FETCH_CONTENT_PARAMETERS = Type.Object({
       description: "Question or extraction instruction to answer from the fetched page.",
     }),
   ),
-  maxChars: Type.Optional(
-    Type.Integer({
-      minimum: 500,
-      description: "Maximum inline size returned when prompt is omitted.",
-    }),
-  ),
 });
 
 function requireUsableConfig(loadResult: WebToolsConfigLoadResult) {
@@ -164,8 +158,7 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
     pi.registerTool({
       name: "fetch_content",
       label: "Fetch Content",
-      description:
-        "Fetch a web page as Markdown, or answer a prompt from its content. Truncated pages save the full Markdown to a temp file for follow-up reads.",
+      description: "Fetch a web page as Markdown, or answer a prompt from its content.",
       promptSnippet: "Fetch a URL as Markdown or answer a prompt from its content",
       parameters: FETCH_CONTENT_PARAMETERS,
       executionMode: "parallel",
@@ -233,8 +226,9 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
           };
         }
 
-        const maxChars = params.maxChars ?? config.fetch.maxChars;
-        const truncated = truncateMarkdownSafely(extracted.markdown, maxChars, { writeFullOutput });
+        const truncated = truncateMarkdownSafely(extracted.markdown, config.fetch.maxChars, {
+          writeFullOutput,
+        });
         return {
           content: buildFetchContentBlocks(extracted, truncated.markdown),
           details: {
