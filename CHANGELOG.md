@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.6.0](https://github.com/taitide-labs/pi-extensions/compare/v0.5.0...v0.6.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **web-tools:** 重构工具契约、总结提示词、截断落盘与 SSRF 防护 ([#42](https://github.com/taitide-labs/pi-extensions/issues/42))
+
+### Bug Fixes
+
+* **codemode:** 明确未捕获异常会中止并发调用并推荐使用 Promise.allSettled ([#41](https://github.com/taitide-labs/pi-extensions/issues/41)) ([@superxxl](https://github.com/superxxl)) ([0d9f300](https://github.com/taitide-labs/pi-extensions/commit/0d9f300a228520d472606b4ce2bab056c5641e25))
+
+
+### Code Refactoring
+
+* **web-tools:** 重构工具契约、总结提示词、截断落盘与 SSRF 防护 ([#42](https://github.com/taitide-labs/pi-extensions/issues/42)) ([@superxxl](https://github.com/superxxl)) ([97fd622](https://github.com/taitide-labs/pi-extensions/commit/97fd622d255feb92ede4dbbecccf79623c7d060a))
+
 ## [0.5.0](https://github.com/taitide-labs/pi-extensions/compare/v0.4.2...v0.5.0) (2026-12-19)
 
 
