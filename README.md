@@ -4,7 +4,7 @@
 
 ## 包含扩展
 
-- `extensions/codemode`：无侵入包装内置 `codemode`，新增可选 JSON 参数 `data` 并绑定为脚本顶层 `const data`，避免写入或编辑代码时的双重转义；同时支持通过 `~/.pi/agent/codemode.json` 统一管理普通工具与 MCP 工具的展开/折叠、自定义命名空间分组与命名空间下紧凑工具名展示。架构决策见 [ADR 目录](docs/adr/)。
+- `extensions/codemode`：无侵入包装内置 `codemode`，新增前置可选强类型字符串条目参数 `data`（`[{ name, value }]`）并绑定为脚本顶层 `const data: Record<string, string>`，避免写入或编辑代码时的双重转义；同时支持通过 `~/.pi/agent/codemode.json` 统一管理普通工具与 MCP 工具的展开/折叠、自定义命名空间分组与命名空间下紧凑工具名展示。架构决策见 [ADR 目录](docs/adr/)。
 - `extensions/current-date`：在系统提示词中注入本地当前日期（`<current_date>YYYY-MM-DD</current_date>`），仅在启动或重载时读取一次以保持 Prompt Cache 稳定。
 - `extensions/knowledge-cutoff`：通过 `~/.pi/agent/knowledge-cutoff.json` 将模型 ID 映射到知识库截止月份，在系统提示词中注入 `<knowledge_cutoff>YYYY-MM</knowledge_cutoff>`，并随 `/model` 切换动态更新。
 - `extensions/web-tools`：提供 `web_search`（通过 OpenAI Codex `alpha/search` 隔离搜索并清洗协议标记）与 `fetch_content`（优先 `text/markdown` 内容协商、HTML 通过 `defuddle` 抽取 Markdown、内置私网 SSRF 拦截与超长落盘续读，支持按 `prompt` 问答），默认输出纯 Markdown。
