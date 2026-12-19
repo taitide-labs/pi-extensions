@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/taitide-labs/pi-extensions/compare/v0.8.0...v0.9.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **web-tools:** 将搜索深度移入配置并对齐 Codex 上游默认值 ([#48](https://github.com/taitide-labs/pi-extensions/issues/48))
+
+### Code Refactoring
+
+* **web-tools:** 将搜索深度移入配置并对齐 Codex 上游默认值 ([#48](https://github.com/taitide-labs/pi-extensions/issues/48)) ([@superxxl](https://github.com/superxxl)) ([f70bba9](https://github.com/taitide-labs/pi-extensions/commit/f70bba942edc92faa5b287a98e6be8062c45fb36))
+
 ## [0.8.0](https://github.com/taitide-labs/pi-extensions/compare/v0.7.0...v0.8.0) (2026-12-19)
 
 
