@@ -4,6 +4,7 @@
 
 ## 包含扩展
 
+- `extensions/bg-bash`：原地包装内置 `bash` 工具，新增可选 `background: true` 后台进程组执行与退出自动 `steer` 唤醒（未超限时返回全量日志，超出 `2000` 行或 `50KB` 时复用内置 `truncateTail` 尾部截断并落盘纯文本日志供原生 `read` 查阅），提供 `/bg` 管理命令并随扩展附带 `subagent` Skill。
 - `extensions/codemode`：无侵入包装内置 `codemode`，新增前置可选强类型字符串条目参数 `data`（`[{ name, value }]`）并绑定为脚本顶层 `const data: Record<string, string>`，避免写入或编辑代码时的双重转义；同时支持通过 `~/.pi/agent/codemode.json` 统一管理普通工具与 MCP 工具的展开/折叠、自定义命名空间分组与命名空间下紧凑工具名展示。架构决策见 [ADR 目录](docs/adr/)。
 - `extensions/current-date`：在系统提示词中注入本地当前日期（`<current_date>YYYY-MM-DD</current_date>`），仅在启动或重载时读取一次以保持 Prompt Cache 稳定。
 - `extensions/knowledge-cutoff`：通过 `~/.pi/agent/knowledge-cutoff.json` 将模型 ID 映射到知识库截止月份，在系统提示词中注入 `<knowledge_cutoff>YYYY-MM</knowledge_cutoff>`，并随 `/model` 切换动态更新。

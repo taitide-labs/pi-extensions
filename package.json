@@ -47,6 +47,7 @@
       "./extensions/current-date/index.ts",
       "./extensions/knowledge-cutoff/index.ts",
       "./extensions/web-tools/index.ts",
+      "./extensions/bg-bash/index.ts",
       "./extensions/codemode/index.ts"
     ]
   }
