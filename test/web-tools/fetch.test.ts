@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_WEB_TOOLS_CONFIG } from "@/web-tools/config.ts";
 import {
@@ -5,7 +6,12 @@ import {
   extractMarkdownDocument,
   truncateMarkdownSafely,
 } from "@/web-tools/fetch-extract.ts";
-import { fetchDocument, validateFetchUrl } from "@/web-tools/fetch-http.ts";
+import {
+  fetchDocument,
+  isPrivateOrReservedIp,
+  type LookupFn,
+  validateFetchUrl,
+} from "@/web-tools/fetch-http.ts";
 
 function makeMockFetch(
   handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
@@ -17,37 +23,140 @@ function makeMockFetch(
   );
 }
 
-describe("fetch_content HTTP & Markdown extraction", () => {
+const publicLookup: LookupFn = async () => [{ address: "93.184.216.34", family: 4 }];
+
+describe("fetch_content HTTP, SSRF & Markdown extraction", () => {
   test("validates http and https URLs only", () => {
     expect(validateFetchUrl("https://example.com/docs").href).toBe("https://example.com/docs");
     expect(() => validateFetchUrl("file:///etc/passwd")).toThrow(/Only http and https/);
     expect(() => validateFetchUrl("not a url")).toThrow(/Invalid URL/);
   });
 
-  test("prefers text/markdown content negotiation and passes through cleanly", async () => {
+  test("identifies private, loopback, link-local, and IPv4-mapped IPv6 addresses", () => {
+    expect(isPrivateOrReservedIp("127.0.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("10.0.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("169.254.169.254")).toBe(true);
+    expect(isPrivateOrReservedIp("172.16.5.1")).toBe(true);
+    expect(isPrivateOrReservedIp("192.168.1.1")).toBe(true);
+    expect(isPrivateOrReservedIp("100.64.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("::1")).toBe(true);
+    expect(isPrivateOrReservedIp("fc00::1")).toBe(true);
+    expect(isPrivateOrReservedIp("fe80::1")).toBe(true);
+    expect(isPrivateOrReservedIp("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateOrReservedIp("::ffff:7f00:1")).toBe(true);
+    expect(isPrivateOrReservedIp("93.184.216.34")).toBe(false);
+    expect(isPrivateOrReservedIp("2606:2800:220:1:248:1893:25c8:1946")).toBe(false);
+  });
+
+  test("blocks local hostnames, DNS resolving to private IPs, and private redirects unless allowPrivateNetwork is enabled", async () => {
+    const unusedFetch = makeMockFetch(() => new Response("should not reach", { status: 200 }));
+
+    await expect(
+      fetchDocument("http://localhost:3000/api", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        fetchFn: unusedFetch,
+        lookupFn: publicLookup,
+      }),
+    ).rejects.toThrow(/Blocked local or private network host/);
+
+    await expect(
+      fetchDocument("http://127.0.0.1:8080/", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        fetchFn: unusedFetch,
+        lookupFn: publicLookup,
+      }),
+    ).rejects.toThrow(/Blocked private or reserved IP/);
+
+    await expect(
+      fetchDocument("https://rebind.example.com/", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        fetchFn: unusedFetch,
+        lookupFn: async () => [{ address: "169.254.169.254", family: 4 }],
+      }),
+    ).rejects.toThrow(/resolving to private or reserved IP/);
+
+    // Redirect hop to private IP must be blocked before fetching the redirect target
+    let targetHit = false;
+    await expect(
+      fetchDocument("https://public.example.com/start", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        lookupFn: publicLookup,
+        fetchFn: makeMockFetch((url) => {
+          if (url === "https://public.example.com/start") {
+            return new Response(null, {
+              status: 302,
+              headers: { Location: "http://127.0.0.1/secret" },
+            });
+          }
+          targetHit = true;
+          return new Response("secret", { status: 200 });
+        }),
+      }),
+    ).rejects.toThrow(/Blocked private or reserved IP/);
+    expect(targetHit).toBe(false);
+
+    // Explicitly enabling allowPrivateNetwork permits localhost
+    const allowed = await fetchDocument(
+      "http://localhost:3000/ok",
+      { ...DEFAULT_WEB_TOOLS_CONFIG.fetch, allowPrivateNetwork: true },
+      {
+        fetchFn: makeMockFetch(
+          () =>
+            new Response("# Local OK", {
+              status: 200,
+              headers: { "Content-Type": "text/markdown" },
+            }),
+        ),
+      },
+    );
+    expect(allowed.body).toBe("# Local OK");
+  });
+
+  test("follows public redirects up to limit and rejects redirect loops", async () => {
+    const doc = await fetchDocument("https://a.example.com/1", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+      lookupFn: publicLookup,
+      fetchFn: makeMockFetch((url) => {
+        if (url === "https://a.example.com/1") {
+          return new Response(null, { status: 301, headers: { Location: "/2" } });
+        }
+        return new Response("# Final", {
+          status: 200,
+          headers: { "Content-Type": "text/markdown" },
+        });
+      }),
+    });
+    expect(doc.finalUrl).toBe("https://a.example.com/2");
+
+    await expect(
+      fetchDocument("https://loop.example.com/0", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        lookupFn: publicLookup,
+        fetchFn: makeMockFetch(
+          () => new Response(null, { status: 302, headers: { Location: "/next" } }),
+        ),
+      }),
+    ).rejects.toThrow(/Too many redirects/);
+  });
+
+  test("prefers text/markdown content negotiation and extracts YAML frontmatter title", async () => {
     let sentAccept = "";
     const doc = await fetchDocument(
       "https://docs.example.com/guide",
       DEFAULT_WEB_TOOLS_CONFIG.fetch,
       {
+        lookupFn: publicLookup,
         fetchFn: makeMockFetch((_url, init) => {
           sentAccept = new Headers(init?.headers).get("accept") ?? "";
-          return new Response("# Guide Title\n\nClean **Markdown** body.\n", {
-            status: 200,
-            headers: { "Content-Type": "text/markdown; charset=utf-8" },
-          });
+          return new Response(
+            '---\ntitle: "Cloudflare Workers"\ndescription: Docs\n---\n\n## Overview\n\nClean **Markdown** body.\n',
+            {
+              status: 200,
+              headers: { "Content-Type": "text/markdown; charset=utf-8" },
+            },
+          );
         }),
       },
     );
 
     expect(sentAccept.startsWith("text/markdown")).toBe(true);
     const extracted = await extractMarkdownDocument(doc);
-    expect(extracted).toEqual({
-      url: "https://docs.example.com/guide",
-      title: "Guide Title",
-      source: "markdown",
-      markdown: "# Guide Title\n\nClean **Markdown** body.",
-    });
+    expect(extracted.title).toBe("Cloudflare Workers");
+    expect(extracted.source).toBe("markdown");
   });
 
   test("extracts clean Markdown from noisy HTML using Defuddle without nav/footer boilerplate", async () => {
@@ -84,7 +193,7 @@ describe("fetch_content HTTP & Markdown extraction", () => {
     expect(extracted.markdown).not.toContain("<article>");
   });
 
-  test("fails fast on JS-rendered empty SPA shells", async () => {
+  test("fails fast on JS-rendered empty SPA shells with neutral error", async () => {
     const spaHtml = `<!doctype html>
 <html>
   <head><title>App</title></head>
@@ -107,12 +216,13 @@ describe("fetch_content HTTP & Markdown extraction", () => {
         kind: "html",
         body: spaHtml,
       }),
-    ).rejects.toThrow(/JavaScript rendering.*ego-browser/i);
+    ).rejects.toThrow(/JavaScript rendering.*requires a browser/i);
   });
 
-  test("fails fast on Cloudflare challenge pages (HTTP 200 or 403)", async () => {
+  test("fails fast on Cloudflare challenge pages (HTTP 200 or 403) with neutral error", async () => {
     await expect(
       fetchDocument("https://cf.example.com", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        lookupFn: publicLookup,
         fetchFn: makeMockFetch(
           () =>
             new Response(
@@ -121,10 +231,11 @@ describe("fetch_content HTTP & Markdown extraction", () => {
             ),
         ),
       }),
-    ).rejects.toThrow(/Cloudflare challenge.*ego-browser/i);
+    ).rejects.toThrow(/Cloudflare challenge.*requires a browser/i);
 
     await expect(
       fetchDocument("https://cf403.example.com", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        lookupFn: publicLookup,
         fetchFn: makeMockFetch(
           () =>
             new Response("denied", {
@@ -133,7 +244,7 @@ describe("fetch_content HTTP & Markdown extraction", () => {
             }),
         ),
       }),
-    ).rejects.toThrow(/Cloudflare challenge.*ego-browser/i);
+    ).rejects.toThrow(/Cloudflare challenge.*requires a browser/i);
   });
 
   test("enforces maxBytes limit and rejects binary media types", async () => {
@@ -142,6 +253,7 @@ describe("fetch_content HTTP & Markdown extraction", () => {
         "https://big.example.com",
         { ...DEFAULT_WEB_TOOLS_CONFIG.fetch, maxBytes: 16 },
         {
+          lookupFn: publicLookup,
           fetchFn: makeMockFetch(
             () =>
               new Response("0123456789abcdef0123456789", {
@@ -155,6 +267,7 @@ describe("fetch_content HTTP & Markdown extraction", () => {
 
     await expect(
       fetchDocument("https://img.example.com/a.png", DEFAULT_WEB_TOOLS_CONFIG.fetch, {
+        lookupFn: publicLookup,
         fetchFn: makeMockFetch(
           () =>
             new Response(new Uint8Array([1, 2, 3]), {
@@ -166,17 +279,32 @@ describe("fetch_content HTTP & Markdown extraction", () => {
     ).rejects.toThrow(/Unsupported content type/);
   });
 
-  test("strips inline base64 data URIs and closes unclosed code fences on truncation", () => {
+  test("strips inline base64 data URIs while preserving ZWJ emoji, truncates head with temp file, and closes indented code fences", () => {
     const cleaned = cleanMarkdown(
-      "Before\u200B ![Logo](data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==) and raw data:image/svg+xml;base64,PHN2Zz4= after.\n\n\n\nEnd.",
+      "Before\u200B 👨‍👩‍👧‍👦 ![Logo](data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==) and raw data:image/svg+xml;base64,PHN2Zz4= after.\n\n\n\nEnd.",
     );
-    expect(cleaned).toBe("Before [Logo] and raw  after.\n\nEnd.");
+    expect(cleaned).toBe("Before 👨‍👩‍👧‍👦 [Logo] and raw  after.\n\nEnd.");
 
-    const longFence = "Intro\n\n```ts\n" + "const x = 1;\n".repeat(30) + "```\n\nFooter";
-    const truncated = truncateMarkdownSafely(longFence, 120);
-    expect(truncated.truncated).toBe(true);
-    const fenceCount = truncated.markdown.match(/^```/gm)?.length ?? 0;
-    expect(fenceCount % 2).toBe(0);
-    expect(truncated.markdown).toContain("[truncated:");
+    const indentedFence = "Intro\n\n  ```ts\n" + "const x = 1;\n".repeat(30) + "  ```\n\nFooter";
+    const truncated = truncateMarkdownSafely(indentedFence, 120);
+    try {
+      expect(truncated.truncated).toBe(true);
+      expect(truncated.fullOutputPath).toBeDefined();
+      if (truncated.fullOutputPath) {
+        expect(existsSync(truncated.fullOutputPath)).toBe(true);
+        expect(readFileSync(truncated.fullOutputPath, "utf8")).toBe(indentedFence);
+      }
+      expect(truncated.markdown).toContain("```");
+      expect(truncated.markdown).toContain("[Showing lines 1-");
+      expect(truncated.markdown).toContain(`Full output: ${truncated.fullOutputPath}]`);
+      const fenceLines = truncated.markdown
+        .split("\n")
+        .filter((line) => /^[ \t]{0,3}```/.test(line));
+      expect(fenceLines.length % 2).toBe(0);
+    } finally {
+      if (truncated.fullOutputPath) {
+        rmSync(truncated.fullOutputPath, { force: true });
+      }
+    }
   });
 });

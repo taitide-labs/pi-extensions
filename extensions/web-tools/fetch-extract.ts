@@ -1,17 +1,24 @@
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEFAULT_MAX_LINES, truncateHead } from "@earendil-works/pi-coding-agent";
 import { Defuddle } from "defuddle/node";
 import { parseHTML } from "linkedom";
 import type { FetchedDocument, FetchedKind } from "./fetch-http.ts";
 
-const MIN_USEFUL_CONTENT_CHARS = 120;
+export const MIN_USEFUL_CONTENT_CHARS = 120;
 const MAX_JS_SHELL_VISIBLE_CHARS = 500;
 const MIN_JS_SHELL_SCRIPTS = 3;
 
 const INLINE_DATA_IMAGE_MD_RE = /!\[([^\]]*)\]\(data:[^)\s]+\)/gi;
 const INLINE_DATA_URI_RE =
   /data:[a-z0-9.+-]+\/[a-z0-9.+-]+(?:;[a-z0-9.=+-]+)*;base64,[a-z0-9+/=%]+/gi;
-const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF\u2060\u00AD]/g;
+const INVISIBLE_JUNK_RE = /[\u200B\uFEFF\u2060\u00AD]/g;
 const TRAILING_WHITESPACE_RE = /[ \t]+$/gm;
 const EXCESS_BLANK_LINES_RE = /\n{3,}/g;
+const YAML_FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
+const CODE_FENCE_RE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/;
 
 const EXECUTABLE_SCRIPT_MIME_TYPES = new Set([
   "application/ecmascript",
@@ -43,6 +50,11 @@ export interface TruncationResult {
   readonly markdown: string;
   readonly truncated: boolean;
   readonly totalChars: number;
+  readonly fullOutputPath?: string;
+}
+
+export interface TruncateMarkdownOptions {
+  readonly writeFullOutput?: (content: string) => string;
 }
 
 function isExecutableScriptType(type: string | null): boolean {
@@ -73,14 +85,45 @@ export function cleanMarkdown(raw: string): string {
       alt.trim() ? `[${alt.trim()}]` : "",
     )
     .replace(INLINE_DATA_URI_RE, "")
-    .replace(ZERO_WIDTH_RE, "")
+    .replace(INVISIBLE_JUNK_RE, "")
     .replace(TRAILING_WHITESPACE_RE, "")
     .replace(EXCESS_BLANK_LINES_RE, "\n\n")
     .trim();
 }
 
+function stripSurroundingQuotes(value: string): string {
+  const trimmed = value.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function extractFrontmatterTitle(markdown: string): string | undefined {
+  const match = YAML_FRONTMATTER_RE.exec(markdown);
+  const block = match?.[1];
+  if (!block) {
+    return undefined;
+  }
+  const titleMatch = /^title\s*:\s*(.+)$/im.exec(block);
+  const rawTitle = titleMatch?.[1];
+  if (!rawTitle) {
+    return undefined;
+  }
+  const title = stripSurroundingQuotes(rawTitle);
+  return title || undefined;
+}
+
 function extractHeadingTitle(markdown: string, url: string): string {
-  const match = /^#{1,2}\s+(.+)/m.exec(markdown);
+  const frontmatterTitle = extractFrontmatterTitle(markdown);
+  if (frontmatterTitle) {
+    return frontmatterTitle;
+  }
+  const bodyWithoutFrontmatter = markdown.replace(YAML_FRONTMATTER_RE, "");
+  const match = /^#{1,2}\s+(.+)/m.exec(bodyWithoutFrontmatter);
   const heading = match?.[1]?.replace(/\*+/g, "").trim();
   if (heading) {
     return heading;
@@ -100,35 +143,85 @@ function extractHeadingTitle(markdown: string, url: string): string {
   }
 }
 
-export function truncateMarkdownSafely(markdown: string, maxChars: number): TruncationResult {
-  const totalChars = markdown.length;
-  if (totalChars <= maxChars) {
-    return { markdown, truncated: false, totalChars };
-  }
+function findUnclosedCodeFence(markdown: string): string | undefined {
+  let openChar: string | undefined;
+  let openLength = 0;
 
-  let cutIndex = maxChars;
-  const paragraphBreak = markdown.lastIndexOf("\n\n", maxChars);
-  if (paragraphBreak > Math.floor(maxChars * 0.6)) {
-    cutIndex = paragraphBreak;
-  } else {
-    const lineBreak = markdown.lastIndexOf("\n", maxChars);
-    if (lineBreak > Math.floor(maxChars * 0.75)) {
-      cutIndex = lineBreak;
+  for (const line of markdown.split("\n")) {
+    const match = CODE_FENCE_RE.exec(line);
+    if (!match) {
+      continue;
+    }
+    const marker = match[1];
+    const info = match[2] ?? "";
+    if (!marker) {
+      continue;
+    }
+    const char = marker[0];
+    if (!char) {
+      continue;
+    }
+    if (openChar === undefined) {
+      // Backtick info strings cannot contain backticks per CommonMark.
+      if (char === "`" && info.includes("`")) {
+        continue;
+      }
+      openChar = char;
+      openLength = marker.length;
+    } else if (char === openChar && marker.length >= openLength && info.trim().length === 0) {
+      openChar = undefined;
+      openLength = 0;
     }
   }
 
-  let sliced = markdown.slice(0, cutIndex).trimEnd();
+  return openChar !== undefined ? openChar.repeat(openLength) : undefined;
+}
 
-  // Close any unclosed fenced code block so downstream Markdown rendering stays valid.
-  const fenceMatches = sliced.match(/^```/gm);
-  if (fenceMatches && fenceMatches.length % 2 === 1) {
-    sliced = `${sliced}\n${"```"}`;
+export function writeFullMarkdownTempFile(content: string): string {
+  const filePath = join(tmpdir(), `pi-fetch-${randomUUID()}.md`);
+  writeFileSync(filePath, content, { encoding: "utf8", mode: 0o600 });
+  return filePath;
+}
+
+export function truncateMarkdownSafely(
+  markdown: string,
+  maxChars: number,
+  options?: TruncateMarkdownOptions,
+): TruncationResult {
+  const totalChars = markdown.length;
+  const truncation = truncateHead(markdown, {
+    maxLines: DEFAULT_MAX_LINES,
+    maxBytes: maxChars,
+  });
+
+  if (!truncation.truncated) {
+    return { markdown, truncated: false, totalChars };
+  }
+
+  const writeFull = options?.writeFullOutput ?? writeFullMarkdownTempFile;
+  const fullOutputPath = writeFull(markdown);
+
+  if (truncation.firstLineExceedsLimit) {
+    const preview = markdown.slice(0, maxChars).trimEnd();
+    return {
+      markdown: `${preview}\n\n[Showing first ${preview.length} of ${totalChars} chars (line 1 exceeds limit). Full output: ${fullOutputPath}]`,
+      truncated: true,
+      totalChars,
+      fullOutputPath,
+    };
+  }
+
+  let sliced = truncation.content.trimEnd();
+  const closingFence = findUnclosedCodeFence(sliced);
+  if (closingFence) {
+    sliced = `${sliced}\n${closingFence}`;
   }
 
   return {
-    markdown: `${sliced}\n\n[truncated: returned ${sliced.length} of ${totalChars} chars]`,
+    markdown: `${sliced}\n\n[Showing lines 1-${truncation.outputLines} of ${truncation.totalLines}. Full output: ${fullOutputPath}]`,
     truncated: true,
     totalChars,
+    fullOutputPath,
   };
 }
 
@@ -154,7 +247,7 @@ export async function extractMarkdownDocument(doc: FetchedDocument): Promise<Ext
   const markdown = cleanMarkdown(result.content ?? "");
   if (markdown.length < MIN_USEFUL_CONTENT_CHARS && isLikelyJsRenderedHtml(doc.body)) {
     throw new Error(
-      "Page appears to require JavaScript rendering (empty SPA shell). Use ego-browser to read this page.",
+      "Page appears to require JavaScript rendering (empty SPA shell). This page requires a browser.",
     );
   }
   if (!markdown) {

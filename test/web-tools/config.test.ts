@@ -27,6 +27,7 @@ describe("web-tools config parsing & loading", () => {
         timeoutMs: 20_000,
         maxBytes: 2_000_000,
         maxChars: 25_000,
+        allowPrivateNetwork: true,
         summaryModel: "anthropic/claude-haiku-4-5:low",
         summaryMaxOutputTokens: 1800,
       },
@@ -42,7 +43,12 @@ describe("web-tools config parsing & loading", () => {
           codexVersion: "0.120.0",
           autoSummary: {
             enabled: true,
-            model: { provider: "openai-codex", id: "gpt-6-luna", thinkingLevel: "off" },
+            model: {
+              kind: "explicit",
+              provider: "openai-codex",
+              id: "gpt-6-luna",
+              thinkingLevel: "off",
+            },
             maxOutputTokens: 1200,
           },
         },
@@ -50,22 +56,46 @@ describe("web-tools config parsing & loading", () => {
           timeoutMs: 20_000,
           maxBytes: 2_000_000,
           maxChars: 25_000,
-          summaryModel: { provider: "anthropic", id: "claude-haiku-4-5", thinkingLevel: "low" },
+          allowPrivateNetwork: true,
+          summaryModel: {
+            kind: "explicit",
+            provider: "anthropic",
+            id: "claude-haiku-4-5",
+            thinkingLevel: "low",
+          },
           summaryMaxOutputTokens: 1800,
         },
       },
     });
   });
 
-  test("parses model selectors with and without thinking suffix", () => {
+  test("parses provider/model and current selectors with optional thinking suffix", () => {
     expect(parseModelSelector("openai-codex/gpt-6-luna", "field")).toEqual({
       ok: true,
-      value: { provider: "openai-codex", id: "gpt-6-luna" },
+      value: { kind: "explicit", provider: "openai-codex", id: "gpt-6-luna" },
     });
     expect(parseModelSelector("openrouter/openai/gpt-5:minimal", "field")).toEqual({
       ok: true,
-      value: { provider: "openrouter", id: "openai/gpt-5", thinkingLevel: "minimal" },
+      value: {
+        kind: "explicit",
+        provider: "openrouter",
+        id: "openai/gpt-5",
+        thinkingLevel: "minimal",
+      },
     });
+    expect(parseModelSelector("current", "field")).toEqual({
+      ok: true,
+      value: { kind: "current" },
+    });
+    expect(parseModelSelector("current:off", "field")).toEqual({
+      ok: true,
+      value: { kind: "current", thinkingLevel: "off" },
+    });
+    expect(parseModelSelector("current:low", "field")).toEqual({
+      ok: true,
+      value: { kind: "current", thinkingLevel: "low" },
+    });
+    expect(parseModelSelector("current:invalid", "field").ok).toBe(false);
     expect(parseModelSelector("invalid-without-slash", "field").ok).toBe(false);
   });
 
@@ -74,6 +104,7 @@ describe("web-tools config parsing & loading", () => {
     expect(parseWebToolsConfig({ search: { maxOutputTokens: 0 } }).ok).toBe(false);
     expect(parseWebToolsConfig({ search: { model: "   " } }).ok).toBe(false);
     expect(parseWebToolsConfig({ fetch: { maxBytes: -1 } }).ok).toBe(false);
+    expect(parseWebToolsConfig({ fetch: { allowPrivateNetwork: "true" } }).ok).toBe(false);
     expect(parseWebToolsConfig({ search: { autoSummary: { enabled: "yes" } } }).ok).toBe(false);
   });
 
@@ -92,6 +123,7 @@ describe("web-tools config parsing & loading", () => {
       const valid = loadWebToolsConfig(validPath);
       expect(valid.status).toBe("valid");
       expect(valid.config.search.model).toBe("gpt-6-luna");
+      expect(valid.config.fetch.allowPrivateNetwork).toBe(false);
 
       const badJsonPath = join(dir, "bad.json");
       writeFileSync(badJsonPath, "{broken", "utf8");
