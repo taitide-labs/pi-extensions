@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/taitide-labs/pi-extensions/compare/v0.10.0...v0.11.0) (2026-12-19)
+
+
+### Features
+
+* **bg-bash:** 新增后台 bash 扩展与随附 subagent 技能 ([#52](https://github.com/taitide-labs/pi-extensions/issues/52)) ([@superxxl](https://github.com/superxxl)) ([6aba76f](https://github.com/taitide-labs/pi-extensions/commit/6aba76f88c5a4eb3707541d2bcefc9d803f7c1c5))
+
 ## [0.10.0](https://github.com/taitide-labs/pi-extensions/compare/v0.9.0...v0.10.0) (2026-12-19)
 
 
