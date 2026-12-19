@@ -71,7 +71,7 @@ Callable tools are listed in the \`<codemode>\` section and among declared tools
 - \`read\` resolves to the file's text, or for an image to an image block \`{ type: "image", data, mimeType, note }\` that \`image()\` accepts. \`data\` is the base64 image data and \`note\` is the accompanying text (such as resize hints).
 - Other tools, such as \`edit\` and \`write\`, resolve to their text output.
 
-A call that fails, is blocked, or receives invalid arguments rejects with an \`Error\` carrying the tool's error text. Use \`Promise.allSettled()\` to keep the results of the calls that succeed.
+A call that fails, is blocked, or receives invalid arguments rejects with an \`Error\` carrying the tool's error text; an uncaught rejection aborts the script and cancels in-flight calls. Default to \`Promise.allSettled()\` for independent concurrent calls so partial successes are kept.
 
 ## Find tools
 
