@@ -7,7 +7,7 @@
 - `extensions/codemode`：无侵入包装内置 `codemode`，新增前置可选强类型字符串条目参数 `data`（`[{ name, value }]`）并绑定为脚本顶层 `const data: Record<string, string>`，避免写入或编辑代码时的双重转义；同时支持通过 `~/.pi/agent/codemode.json` 统一管理普通工具与 MCP 工具的展开/折叠、自定义命名空间分组与命名空间下紧凑工具名展示。架构决策见 [ADR 目录](docs/adr/)。
 - `extensions/current-date`：在系统提示词中注入本地当前日期（`<current_date>YYYY-MM-DD</current_date>`），仅在启动或重载时读取一次以保持 Prompt Cache 稳定。
 - `extensions/knowledge-cutoff`：通过 `~/.pi/agent/knowledge-cutoff.json` 将模型 ID 映射到知识库截止月份，在系统提示词中注入 `<knowledge_cutoff>YYYY-MM</knowledge_cutoff>`，并随 `/model` 切换动态更新。
-- `extensions/web-tools`：提供 `web_search`（通过 OpenAI Codex `alpha/search` 隔离搜索并清洗协议标记）与 `fetch_content`（优先 `text/markdown` 内容协商、HTML 通过 `defuddle` 抽取 Markdown、内置私网 SSRF 拦截与超长落盘续读，支持按 `prompt` 问答），默认输出纯 Markdown。
+- `extensions/web-tools`：提供 `web_search`（通过 OpenAI Codex `alpha/search` 隔离搜索，清洗协议标记与追踪参数）与 `web_fetch`（优先 `text/markdown` 内容协商、HTML 通过 `defuddle` 抽取 Markdown、内置私网 SSRF 拦截），两者均与 pi 内置工具对齐 `2000` 行 / `50KB` 头部截断并超长落盘临时文件。
 
 ## 安装与启用
 
@@ -75,7 +75,7 @@ pi install npm:@taitide/pi-extensions
 
 ### 可选：配置网络搜索与网页读取
 
-如需使用 `web_search` 与 `fetch_content`，先执行 `pi auth login openai-codex` 完成 Codex OAuth 登录，再在 `~/.pi/agent/web-tools.json` 中配置模型与参数限制（不硬编码模型 ID）：
+如需使用 `web_search` 与 `web_fetch`，先执行 `pi auth login openai-codex` 完成 Codex OAuth 登录，再在 `~/.pi/agent/web-tools.json` 中配置模型与参数限制（不硬编码模型 ID）：
 
 ```json
 {
@@ -83,28 +83,19 @@ pi install npm:@taitide/pi-extensions
     "model": "gpt-6-luna",
     "maxOutputTokens": 4000,
     "timeoutMs": 60000,
-    "codexVersion": "0.118.0",
-    "autoSummary": {
-      "enabled": false,
-      "model": "openai-codex/gpt-6-luna:off",
-      "maxOutputTokens": 1500
-    }
+    "codexVersion": "0.118.0"
   },
   "fetch": {
     "timeoutMs": 15000,
     "maxBytes": 5242880,
-    "maxChars": 30000,
-    "allowPrivateNetwork": false,
-    "summaryModel": "openai-codex/gpt-6-luna:off",
-    "summaryMaxOutputTokens": 2000
+    "allowPrivateNetwork": false
   }
 }
 ```
 
 - `search.model`：传给 OpenAI Codex `alpha/search` 的模型 slug；请求自动复用并续期 pi 的 `openai-codex` OAuth 凭证，使用 Codex CLI 对齐的隔离请求头且不发送对话历史。
-- `search.autoSummary`：可选自动总结开关；设为 `true` 时使用配置的 pi 模型（`provider/model[:thinking]` 或 `current[:thinking]`，省略时回退当前会话模型并关闭思考）总结搜索结果。
-- `fetch.allowPrivateNetwork`：默认 `false`，拦截本机回环、私网与链路本地 IP（含 DNS 解析与重定向逐跳校验）。
-- `fetch.summaryModel`：调用 `fetch_content` 并传入 `prompt` 时使用的问答模型（语法同上，省略时回退当前会话模型并关闭思考）；未传 `prompt` 且正文超长时保留头部并落盘完整 Markdown 临时文件，方便通过 `read` 续读；遇到仅支持 JavaScript 渲染的 SPA 空壳或 Cloudflare 挑战页时直接失败，不做隐式兜底。
+- `fetch.allowPrivateNetwork`：默认 `false`，拦截本机回环、私网与链路本地 IP（含 DNS 解析与重定向逐跳校验）；遇到仅支持 JavaScript 渲染的 SPA 空壳或 Cloudflare 挑战页时直接失败，不做隐式兜底。
+- 输出截断：`web_search` 与 `web_fetch` 统一对齐 pi 内置 `read` / `bash` 的 `2000` 行或 `50KB` 上限，超限时保留头部并落盘完整 Markdown 临时文件，方便通过 `read` 或 `grep` 续读。
 
 ## 开发与验证
 
