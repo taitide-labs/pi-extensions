@@ -25,7 +25,7 @@ const WEB_SEARCH_PARAMETERS = Type.Object({
     Type.String({
       minLength: 1,
       description:
-        "Optional standalone intent or question passed as the search input prompt. Never includes conversation history.",
+        "Optional question or focus instruction for local model summarization of the search results (automatically triggers summarization; never sent upstream to OpenAI).",
     }),
   ),
   recencyDays: Type.Optional(
@@ -112,7 +112,6 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
         const searchResult = await executeCodexSearch(
           {
             queries: params.queries,
-            prompt: params.prompt,
             recencyDays: params.recencyDays,
             domains: params.domains,
             depth: params.depth,
@@ -127,7 +126,9 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
           },
         );
 
-        const shouldSummarize = params.summarize ?? config.search.autoSummary.enabled;
+        const hasPrompt = typeof params.prompt === "string" && params.prompt.trim().length > 0;
+        const shouldSummarize =
+          params.summarize ?? (hasPrompt || config.search.autoSummary.enabled);
         if (shouldSummarize) {
           const summaryInstruction =
             params.prompt?.trim() ||

@@ -1,13 +1,13 @@
 const PUA_COMMAND_BLOCK_RE = /\uE200[^\uE201]*\uE201/g;
 const PUA_CHAR_RE = /[\uE000-\uF8FF]/g;
 const CJK_CITATION_RE = /【\d+(?::\d+)?†[^】]*】/g;
-const WORDLIM_TAG_RE = /\[wordlim\s+\d+\]/gi;
+const WORDLIM_TAG_RE = /\[wordlim:?\s*\d+\]/gi;
 const TURN_REF_ID_RE = /\[?turn\d+(?:search|fetch|view|academia|news|image)\d+\]?/g;
 const ZERO_WIDTH_RE = /[\u200B-\u200D\uFEFF\u2060\u00AD]/g;
 const TRAILING_WHITESPACE_RE = /[ \t]+$/gm;
 const EXCESS_BLANK_LINES_RE = /\n{3,}/g;
 const SPACE_BEFORE_PUNCT_RE = /[ \t]+([,.;:!?。，；：！？])/g;
-const MULTI_INLINE_SPACES_RE = /([^\S\n]){2,}/g;
+const LEADING_SPACE_AFTER_NL_RE = /\n[ \t]+(?=\S)/g;
 
 const TRACKING_QUERY_PARAMS = new Set([
   "utm_source",
@@ -45,7 +45,8 @@ export function sanitizeSearchText(raw: string): string {
     .replace(TURN_REF_ID_RE, "")
     .replace(ZERO_WIDTH_RE, "")
     .replace(SPACE_BEFORE_PUNCT_RE, "$1")
-    .replace(MULTI_INLINE_SPACES_RE, " ")
+    .replace(/([^\S\n]){2,}/g, " ")
+    .replace(LEADING_SPACE_AFTER_NL_RE, "\n")
     .replace(TRAILING_WHITESPACE_RE, "")
     .replace(EXCESS_BLANK_LINES_RE, "\n\n")
     .trim();

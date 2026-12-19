@@ -83,12 +83,11 @@ describe("OpenAI Codex alpha/search request contract snapshots", () => {
     ]);
   });
 
-  test("full search request with explicit standalone prompt, recencyDays, domains, and depth matches snapshot", () => {
+  test("full search request with recencyDays, domains, and depth matches snapshot", () => {
     const token = makeFakeCodexJwt("acct_test_99999");
     const request = buildAlphaSearchRequest(
       {
         queries: ["Rust 2024 edition release notes"],
-        prompt: "Focus on breaking changes in Cargo and edition migration steps.",
         recencyDays: 30,
         domains: ["https://blog.rust-lang.org/2025/", "doc.rust-lang.org", "blog.rust-lang.org"],
         depth: "high",
@@ -101,7 +100,7 @@ describe("OpenAI Codex alpha/search request contract snapshots", () => {
     expect({
       ...request,
       headers: redactAuthHeaderForSnapshot(request.headers, token),
-    }).toMatchSnapshot("full alpha/search request with prompt and filters");
+    }).toMatchSnapshot("full alpha/search request with filters");
   });
 
   test("wire HTTP request captured via fetch matches snapshot and omits all pi headers", async () => {

@@ -37,7 +37,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots minimal isolated s
 }
 `;
 
-exports[`OpenAI Codex alpha/search request contract snapshots full search request with explicit standalone prompt, recencyDays, domains, and depth matches snapshot: full alpha/search request with prompt and filters 1`] = `
+exports[`OpenAI Codex alpha/search request contract snapshots full search request with recencyDays, domains, and depth matches snapshot: full alpha/search request with filters 1`] = `
 {
   "body": {
     "commands": {
@@ -53,7 +53,6 @@ exports[`OpenAI Codex alpha/search request contract snapshots full search reques
       ],
     },
     "id": "00000000-0000-4000-8000-000000000002",
-    "input": "Focus on breaking changes in Cargo and edition migration steps.",
     "max_output_tokens": 6000,
     "model": "gpt-6-luna",
     "settings": {

@@ -8,10 +8,10 @@ import {
 } from "@/web-tools/search-sanitize.ts";
 
 describe("alpha/search output sanitization", () => {
-  test("removes PUA citation blocks, CJK brackets, wordlim tags, turn ref IDs, and zero-width chars", () => {
+  test("removes PUA citation blocks, CJK brackets, wordlim tags (with or without colon), turn ref IDs, and zero-width chars", () => {
     const dirty =
       "Hello\u200B world \uE200cite\uE202turn0search0\uE202turn0search2\uE201! " +
-      "See【1†source】 [wordlim 200] [turn1fetch3] \uE203extra\uFEFF.\n\n\n\nSecond paragraph.";
+      "See【1†source】 [wordlim: 200] [wordlim 150] [turn1fetch3] \uE203extra\uFEFF.\n\n\n\nSecond paragraph.";
 
     expect(sanitizeSearchText(dirty)).toBe("Hello world! See extra.\n\nSecond paragraph.");
   });
@@ -71,6 +71,7 @@ describe("alpha/search output sanitization", () => {
       "\uE205",
       "【3:2†source】",
       "[wordlim 200]",
+      "[wordlim: 200]",
       "[turn0search1]",
       "turn2fetch4",
       "\u200B",
@@ -87,7 +88,7 @@ describe("alpha/search output sanitization", () => {
         expect(twice).toBe(once);
         expect(once).not.toMatch(/[\uE000-\uF8FF]/);
         expect(once).not.toMatch(/[\u200B-\u200D\uFEFF\u2060\u00AD]/);
-        expect(once).not.toMatch(/\[wordlim\s+\d+\]/i);
+        expect(once).not.toMatch(/\[wordlim:?\s*\d+\]/i);
         expect(once).not.toMatch(/turn\d+(?:search|fetch|view|academia|news|image)\d+/);
         expect(once).not.toMatch(/【\d+(?::\d+)?†[^】]*】/);
       }),

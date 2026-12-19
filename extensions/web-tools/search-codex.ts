@@ -16,7 +16,6 @@ type SearchDepth = "low" | "medium" | "high";
 
 export interface WebSearchInput {
   readonly queries: readonly string[];
-  readonly prompt?: string;
   readonly recencyDays?: number;
   readonly domains?: readonly string[];
   readonly depth?: SearchDepth;
@@ -191,7 +190,6 @@ export function buildAlphaSearchRequest(
     searchQueryItems.push(item);
   }
 
-  const trimmedPrompt = input.prompt?.trim();
   const settings: Record<string, unknown> = {
     external_web_access: true,
     allowed_callers: ["direct"],
@@ -201,7 +199,6 @@ export function buildAlphaSearchRequest(
   const body: Record<string, unknown> = {
     id: options?.requestId ?? randomUUID(),
     model: config.model,
-    ...(trimmedPrompt ? { input: trimmedPrompt } : {}),
     commands: {
       search_query: searchQueryItems,
     },
