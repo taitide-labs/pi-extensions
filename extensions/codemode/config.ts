@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
-export type ToolDisplay = "inline" | "collapse";
+export type ToolDisplay = "inline" | "collapse" | "hide" | "direct";
 
 interface NamespaceConfig {
   readonly description?: string;
@@ -42,13 +42,14 @@ export const DEFAULT_CATALOG_CONFIG: CodemodeCatalogConfig = {
 };
 
 const REGEX_SPECIAL_CHARS = /[.+?^${}()|[\]\\]/g;
+const TOOL_DISPLAY_VALUES_HINT = '"inline", "collapse", "hide", or "direct"';
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isToolDisplay(value: unknown): value is ToolDisplay {
-  return value === "inline" || value === "collapse";
+  return value === "inline" || value === "collapse" || value === "hide" || value === "direct";
 }
 
 function isErrnoWithCode(error: unknown, code: string): boolean {
@@ -76,7 +77,7 @@ function validateNamespaceConfig(
     if (!isToolDisplay(raw.display)) {
       return {
         ok: false,
-        error: `namespaces.${nsName}.display must be "inline" or "collapse"`,
+        error: `namespaces.${nsName}.display must be ${TOOL_DISPLAY_VALUES_HINT}`,
       };
     }
     display = raw.display;
@@ -115,7 +116,7 @@ function validateToolDisplayConfig(
     return { ok: false, error: `tools["${pattern}"] must be an object` };
   }
   if (!isToolDisplay(raw.display)) {
-    return { ok: false, error: `tools["${pattern}"].display must be "inline" or "collapse"` };
+    return { ok: false, error: `tools["${pattern}"].display must be ${TOOL_DISPLAY_VALUES_HINT}` };
   }
   return { ok: true, value: { display: raw.display } };
 }
@@ -130,7 +131,7 @@ export function parseCodemodeCatalogConfig(
   let defaultDisplay: ToolDisplay | undefined;
   if (raw.defaultDisplay !== undefined) {
     if (!isToolDisplay(raw.defaultDisplay)) {
-      return { ok: false, error: 'defaultDisplay must be "inline" or "collapse"' };
+      return { ok: false, error: `defaultDisplay must be ${TOOL_DISPLAY_VALUES_HINT}` };
     }
     defaultDisplay = raw.defaultDisplay;
   }

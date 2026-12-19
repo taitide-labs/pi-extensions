@@ -167,6 +167,72 @@ describe("codemode extension contract", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("removes direct tools from hiddenDeclarations and annotates structured outputs even when mode option is fixed to only", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pi-codemode-direct-loadout-"));
+    try {
+      const configPath = join(dir, "codemode.json");
+      writeFileSync(
+        configPath,
+        JSON.stringify({
+          tools: {
+            bash: { display: "direct" },
+            edit: { display: "hide" },
+          },
+        }),
+        "utf8",
+      );
+
+      const { tools } = captureExtensionRegistration(
+        createCodemodeWithDataExtension({ configPath, mode: "only" }),
+      );
+      const codemodeTool = getFirstTool(tools);
+
+      const bashTool = {
+        name: "bash",
+        label: "bash",
+        description: "Run a shell command.",
+        parameters: { type: "object", properties: {} },
+        outputSchema: {
+          type: "object",
+          properties: { exit_code: { type: "number" } },
+          required: ["exit_code"],
+        },
+        execute: async () => ({ content: [] }),
+      };
+      const readTool = {
+        name: "read",
+        label: "read",
+        description: "Read a file.",
+        parameters: { type: "object", properties: {} },
+        execute: async () => ({ content: [] }),
+      };
+      const editTool = {
+        name: "edit",
+        label: "edit",
+        description: "Edit a file.",
+        parameters: { type: "object", properties: {} },
+        execute: async () => ({ content: [] }),
+      };
+
+      const changes = codemodeTool.prepareLoadout?.({
+        declared: [bashTool, readTool, editTool] as never,
+        callable: [bashTool, readTool, editTool] as never,
+        registered: [bashTool, readTool, editTool] as never,
+        getExposure: () => "direct",
+        getNamespace: () => undefined,
+        getPromptGuidelines: () => [],
+      });
+
+      expect(changes?.hiddenDeclarations).toEqual(["read", "edit"]);
+      expect(changes?.descriptions?.bash).toContain("Run a shell command.");
+      expect(changes?.descriptions?.bash).toContain("Codemode: `tools.bash(args)` resolves to");
+      expect(changes?.descriptions?.read).toBeUndefined();
+      expect(changes?.descriptions?.edit).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("codemode data rendering helpers", () => {

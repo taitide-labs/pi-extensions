@@ -277,6 +277,104 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
     }
   });
 
+  it("hides configured tools from <codemode> while keeping them callable via api()/tools, and exposes direct tools to LLM tools with codemode annotations", async () => {
+    const cwd = createTempDir();
+    const agentDir = createTempDir();
+    const configPath = join(agentDir, "codemode.json");
+    writeFileSync(join(cwd, "note.txt"), "hello world", "utf8");
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        namespaces: {
+          fs: {
+            description: "File writing",
+            display: "collapse",
+            tools: ["write"],
+          },
+        },
+        tools: {
+          bash: { display: "direct" },
+          edit: { display: "hide" },
+        },
+      }),
+      "utf8",
+    );
+
+    const { session, provider } = await createCodemodeOnlySession(
+      cwd,
+      agentDir,
+      createCodemodeWithDataExtension({ configPath }),
+    );
+
+    const seenTools: Array<Array<{ name: string; description: string }>> = [];
+    const seenPrompts: string[] = [];
+
+    provider.setResponses([
+      (context: TranscriptContext) => {
+        seenTools.push(
+          (getCurrentTools(context.messages) ?? []).map((t) => ({
+            name: t.name,
+            description: t.description,
+          })),
+        );
+        seenPrompts.push(getCurrentSystemPrompt(context.messages) ?? "");
+        return fauxAssistantMessage([
+          fauxToolCall("bash", { command: "printf direct-ok" }),
+          fauxToolCall("codemode", {
+            code: [
+              'const editDoc = await api("edit");',
+              'await tools.edit({ path: "note.txt", edits: [{ oldText: "world", newText: "hidden-ok" }] });',
+              'return { hasEditApi: editDoc.includes("edit") };',
+            ].join("\n"),
+          }),
+        ]);
+      },
+      fauxAssistantMessage("done"),
+    ]);
+
+    try {
+      await session.prompt("test direct and hide");
+
+      const firstTools = seenTools[0] ?? [];
+      expect(firstTools.map((t) => t.name).toSorted()).toEqual(["bash", "codemode"]);
+      const bashDecl = firstTools.find((t) => t.name === "bash");
+      expect(bashDecl?.description).toContain("Codemode: `tools.bash(args)` resolves to");
+
+      const firstPrompt = seenPrompts[0] ?? "";
+      expect(firstPrompt).toContain("### `read`");
+      expect(firstPrompt).toContain("- fs: File writing\n  - write");
+      expect(firstPrompt).not.toContain("### `bash`");
+      expect(firstPrompt).not.toContain("### `edit`");
+
+      expect(readFileSync(join(cwd, "note.txt"), "utf8")).toBe("hello hidden-ok");
+
+      const toolResults = session.messages.filter((m) => m.role === "toolResult");
+      const bashResult = toolResults.find((m) => m.toolName === "bash");
+      expect(bashResult).toBeDefined();
+      if (bashResult) {
+        const bashText = bashResult.content
+          .filter((b) => b.type === "text")
+          .map((b) => b.text)
+          .join("\n");
+        expect(bashText).toContain("direct-ok");
+      }
+
+      const codemodeResult = toolResults.find((m) => m.toolName === "codemode");
+      expect(codemodeResult).toBeDefined();
+      if (codemodeResult) {
+        const cmText = codemodeResult.content
+          .filter((b) => b.type === "text")
+          .map((b) => b.text)
+          .join("\n");
+        expect(cmText).toContain("Script completed");
+        expect(cmText).toContain('{"hasEditApi":true}');
+      }
+    } finally {
+      session.dispose();
+      provider.unregister();
+    }
+  });
+
   it("loads cleanly without warnings when builtin:codemode is disabled in settings", async () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();

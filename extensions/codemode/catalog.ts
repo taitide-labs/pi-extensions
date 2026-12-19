@@ -113,6 +113,14 @@ function resolveToolDisplay(
   return tool.exposure === "codemode" || tool.exposure === "deferred" ? "collapse" : "inline";
 }
 
+export function resolveToolDisplayForTool(
+  tool: CatalogToolInput,
+  config: CodemodeCatalogConfig,
+): ToolDisplay {
+  const assignedNamespace = tool.namespace?.name ?? resolveCustomNamespace(tool.name, config);
+  return resolveToolDisplay(tool, assignedNamespace, config);
+}
+
 function formatShortToolName(toolName: string, nativeNamespace: string | undefined): string {
   if (nativeNamespace === undefined) {
     return toolName;
@@ -154,6 +162,12 @@ export function resolveCatalog<TTool extends CatalogToolInput>(
       nativeNamespace !== undefined ? nativeNamespace : resolveCustomNamespace(tool.name, config);
 
     const display = resolveToolDisplay(tool, matchedNamespace, config);
+    if (display === "hide") {
+      continue;
+    }
+    if (display === "direct" && tool.exposure === "direct") {
+      continue;
+    }
     if (display === "inline") {
       inlineTools.push(tool);
       continue;
@@ -209,6 +223,10 @@ export function resolveCatalog<TTool extends CatalogToolInput>(
       collapsedByNs.has(namespace.name) ||
       seenPending.has(namespace.name)
     ) {
+      continue;
+    }
+    const pendingDisplay = config.namespaces[namespace.name]?.display ?? config.defaultDisplay;
+    if (pendingDisplay === "hide") {
       continue;
     }
     seenPending.add(namespace.name);
