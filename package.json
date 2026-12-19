@@ -21,6 +21,10 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
+  "dependencies": {
+    "defuddle": "^0.19.13",
+    "linkedom": "^0.18.15"
+  },
   "devDependencies": {
     "@earendil-works/pi-ai": "^1.10.0",
     "@earendil-works/pi-coding-agent": "^1.10.0",
@@ -42,6 +46,7 @@
     "extensions": [
       "./extensions/current-date/index.ts",
       "./extensions/knowledge-cutoff/index.ts",
+      "./extensions/web-tools/index.ts",
       "./extensions/codemode/index.ts"
     ]
   }

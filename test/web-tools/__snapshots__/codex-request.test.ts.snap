@@ -1,0 +1,112 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`OpenAI Codex alpha/search request contract snapshots minimal isolated search request (URL, method, redirect, headers, body) matches snapshot: minimal isolated alpha/search request 1`] = `
+{
+  "body": {
+    "commands": {
+      "search_query": [
+        {
+          "q": "bun test snapshot testing",
+        },
+        {
+          "q": "defuddle markdown extraction",
+        },
+      ],
+    },
+    "id": "00000000-0000-4000-8000-000000000001",
+    "max_output_tokens": 4000,
+    "model": "gpt-6-luna",
+    "settings": {
+      "allowed_callers": [
+        "direct",
+      ],
+      "external_web_access": true,
+    },
+  },
+  "headers": {
+    "Accept": "application/json",
+    "Authorization": "Bearer <codex-oauth-access-token>",
+    "Content-Type": "application/json",
+    "User-Agent": "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+    "chatgpt-account-id": "acct_test_12345",
+    "originator": "codex_cli_rs",
+  },
+  "method": "POST",
+  "redirect": "error",
+  "url": "https://chatgpt.com/backend-api/codex/alpha/search",
+}
+`;
+
+exports[`OpenAI Codex alpha/search request contract snapshots full search request with recencyDays, domains, and depth matches snapshot: full alpha/search request with filters 1`] = `
+{
+  "body": {
+    "commands": {
+      "search_query": [
+        {
+          "domains": [
+            "blog.rust-lang.org",
+            "doc.rust-lang.org",
+          ],
+          "q": "Rust 2024 edition release notes",
+          "recency": 30,
+        },
+      ],
+    },
+    "id": "00000000-0000-4000-8000-000000000002",
+    "max_output_tokens": 6000,
+    "model": "gpt-6-luna",
+    "settings": {
+      "allowed_callers": [
+        "direct",
+      ],
+      "external_web_access": true,
+      "search_context_size": "high",
+    },
+  },
+  "headers": {
+    "Accept": "application/json",
+    "Authorization": "Bearer <codex-oauth-access-token>",
+    "Content-Type": "application/json",
+    "User-Agent": "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+    "chatgpt-account-id": "acct_test_99999",
+    "originator": "codex_cli_rs",
+  },
+  "method": "POST",
+  "redirect": "error",
+  "url": "https://chatgpt.com/backend-api/codex/alpha/search",
+}
+`;
+
+exports[`OpenAI Codex alpha/search request contract snapshots wire HTTP request captured via fetch matches snapshot and omits all pi headers: captured wire HTTP request to alpha/search 1`] = `
+{
+  "body": {
+    "commands": {
+      "search_query": [
+        {
+          "q": "rust release",
+        },
+      ],
+    },
+    "id": "00000000-0000-4000-8000-000000000003",
+    "max_output_tokens": 4000,
+    "model": "gpt-6-luna",
+    "settings": {
+      "allowed_callers": [
+        "direct",
+      ],
+      "external_web_access": true,
+    },
+  },
+  "headers": {
+    "accept": "application/json",
+    "authorization": "Bearer <codex-oauth-access-token>",
+    "chatgpt-account-id": "acct_wire_001",
+    "content-type": "application/json",
+    "originator": "codex_cli_rs",
+    "user-agent": "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+  },
+  "method": "POST",
+  "redirect": "error",
+  "url": "https://chatgpt.com/backend-api/codex/alpha/search",
+}
+`;
