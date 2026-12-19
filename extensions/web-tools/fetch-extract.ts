@@ -1,8 +1,3 @@
-import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DEFAULT_MAX_LINES, truncateHead } from "@earendil-works/pi-coding-agent";
 import { Defuddle } from "defuddle/node";
 import { parseHTML } from "linkedom";
 import type { FetchedDocument, FetchedKind } from "./fetch-http.ts";
@@ -18,7 +13,6 @@ const INVISIBLE_JUNK_RE = /[\u200B\uFEFF\u2060\u00AD]/g;
 const TRAILING_WHITESPACE_RE = /[ \t]+$/gm;
 const EXCESS_BLANK_LINES_RE = /\n{3,}/g;
 const YAML_FRONTMATTER_RE = /^---\n([\s\S]*?)\n---(?:\n|$)/;
-const CODE_FENCE_RE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/;
 
 const EXECUTABLE_SCRIPT_MIME_TYPES = new Set([
   "application/ecmascript",
@@ -44,17 +38,6 @@ export interface ExtractedDocument {
   readonly title: string;
   readonly source: FetchedKind;
   readonly markdown: string;
-}
-
-export interface TruncationResult {
-  readonly markdown: string;
-  readonly truncated: boolean;
-  readonly totalChars: number;
-  readonly fullOutputPath?: string;
-}
-
-export interface TruncateMarkdownOptions {
-  readonly writeFullOutput?: (content: string) => string;
 }
 
 function isExecutableScriptType(type: string | null): boolean {
@@ -141,88 +124,6 @@ function extractHeadingTitle(markdown: string, url: string): string {
   } catch {
     return url;
   }
-}
-
-function findUnclosedCodeFence(markdown: string): string | undefined {
-  let openChar: string | undefined;
-  let openLength = 0;
-
-  for (const line of markdown.split("\n")) {
-    const match = CODE_FENCE_RE.exec(line);
-    if (!match) {
-      continue;
-    }
-    const marker = match[1];
-    const info = match[2] ?? "";
-    if (!marker) {
-      continue;
-    }
-    const char = marker[0];
-    if (!char) {
-      continue;
-    }
-    if (openChar === undefined) {
-      // Backtick info strings cannot contain backticks per CommonMark.
-      if (char === "`" && info.includes("`")) {
-        continue;
-      }
-      openChar = char;
-      openLength = marker.length;
-    } else if (char === openChar && marker.length >= openLength && info.trim().length === 0) {
-      openChar = undefined;
-      openLength = 0;
-    }
-  }
-
-  return openChar !== undefined ? openChar.repeat(openLength) : undefined;
-}
-
-export function writeFullMarkdownTempFile(content: string): string {
-  const filePath = join(tmpdir(), `pi-fetch-${randomUUID()}.md`);
-  writeFileSync(filePath, content, { encoding: "utf8", mode: 0o600 });
-  return filePath;
-}
-
-export function truncateMarkdownSafely(
-  markdown: string,
-  maxChars: number,
-  options?: TruncateMarkdownOptions,
-): TruncationResult {
-  const totalChars = markdown.length;
-  const truncation = truncateHead(markdown, {
-    maxLines: DEFAULT_MAX_LINES,
-    maxBytes: maxChars,
-  });
-
-  if (!truncation.truncated) {
-    return { markdown, truncated: false, totalChars };
-  }
-
-  const writeFull = options?.writeFullOutput ?? writeFullMarkdownTempFile;
-  const fullOutputPath = writeFull(markdown);
-
-  if (truncation.firstLineExceedsLimit) {
-    const preview = markdown.slice(0, maxChars).trimEnd();
-    return {
-      markdown: `${preview}\n\n[Showing first ${preview.length} of ${totalChars} chars (line 1 exceeds limit). Full output: ${fullOutputPath}]`,
-      truncated: true,
-      totalChars,
-      fullOutputPath,
-    };
-  }
-
-  let sliced = truncation.content.trimEnd();
-  const closingFence = findUnclosedCodeFence(sliced);
-  if (closingFence) {
-    sliced = `${sliced}\n${closingFence}`;
-  }
-
-  return {
-    markdown: `${sliced}\n\n[Showing lines 1-${truncation.outputLines} of ${truncation.totalLines}. Full output: ${fullOutputPath}]`,
-    truncated: true,
-    totalChars,
-    fullOutputPath,
-  };
 }
 
 export async function extractMarkdownDocument(doc: FetchedDocument): Promise<ExtractedDocument> {

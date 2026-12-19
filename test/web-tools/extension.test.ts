@@ -2,14 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
-  Api,
-  AssistantMessage,
-  AssistantMessageEventStream,
-  Context,
-  Model,
-} from "@earendil-works/pi-ai";
-import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import type {
   ExtensionAPI,
   ExtensionToolContext,
   ToolDefinition,
@@ -27,47 +19,6 @@ function makeFakeCodexJwt(accountId: string): string {
     JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: accountId } }),
   ).toString("base64url");
   return `${header}.${payload}.sig`;
-}
-
-function makeTestModel(provider: string, id: string): Model<Api> {
-  return {
-    id,
-    name: id,
-    api: "openai-codex-responses",
-    provider,
-    baseUrl: "https://chatgpt.com/backend-api",
-    reasoning: true,
-    input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 128_000,
-    maxTokens: 16_384,
-  };
-}
-
-function makeStream(text: string, model: Model<Api>): AssistantMessageEventStream {
-  const stream = createAssistantMessageEventStream();
-  const message: AssistantMessage = {
-    role: "assistant",
-    content: [{ type: "text", text }],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: {
-      input: 100,
-      output: 40,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 140,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: "stop",
-    timestamp: Date.now(),
-  };
-  queueMicrotask(() => {
-    stream.push({ type: "done", reason: "stop", message });
-    stream.end(message);
-  });
-  return stream;
 }
 
 function registerToolsForTest(
@@ -93,7 +44,6 @@ function registerToolsForTest(
     lookupFn: publicLookup,
     createRequestId: () => "00000000-0000-4000-8000-000000000099",
     codexEnv: { osType: "Mac OS", osVersion: "24.3.0", arch: "aarch64", terminal: "ghostty/1.1.0" },
-    now: () => new Date(2026, 11, 19),
     ...extra,
   });
   factory(fakePi as unknown as ExtensionAPI);
@@ -121,31 +71,36 @@ describe("web-tools extension integration", () => {
     const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch);
     try {
       const searchTool = tools.get("web_search");
-      const fetchTool = tools.get("fetch_content");
+      const fetchTool = tools.get("web_fetch");
       expect(searchTool).toBeDefined();
       expect(fetchTool).toBeDefined();
+      expect(tools.has("fetch_content")).toBe(false);
       if (!searchTool || !fetchTool) {
-        throw new Error("Expected web_search and fetch_content tools");
+        throw new Error("Expected web_search and web_fetch tools");
       }
       expect(normalizeToolSnapshot(searchTool)).toMatchSnapshot("web_search tool definition");
-      expect(normalizeToolSnapshot(fetchTool)).toMatchSnapshot("fetch_content tool definition");
+      expect(normalizeToolSnapshot(fetchTool)).toMatchSnapshot("web_fetch tool definition");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("tool output block shapes match snapshot for raw, truncated, and summarized modes", async () => {
+  test("tool output block shapes match snapshot for raw and truncated modes", async () => {
     const token = makeFakeCodexJwt("acct_snap_1");
     const longPage = "# Guide\n\n" + "Line of documentation content.\n".repeat(40);
+    const longSearchOutput = "Detailed search finding line.\n".repeat(30);
     const mockFetch: typeof globalThis.fetch = Object.assign(
-      async (input: string | URL | Request) => {
+      async (input: string | URL | Request, init?: RequestInit) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
         if (url.includes("/codex/alpha/search")) {
+          const body = typeof init?.body === "string" ? init.body : "";
+          const isLong = body.includes("long query");
           return new Response(
             JSON.stringify({
-              output:
-                "Bun 1.4.5 ships built-in snapshot testing. \uE200cite\uE202turn0search0\uE201 [wordlim: 200]",
+              output: isLong
+                ? longSearchOutput
+                : "Bun 1.4.5 ships built-in snapshot testing ([docs](https://bun.sh/docs/test/snapshots?utm_source=openai)). \uE200cite\uE202turn0search0\uE201 [wordlim: 200]",
               results: [
                 {
                   type: "text_result",
@@ -173,30 +128,19 @@ describe("web-tools extension integration", () => {
       { preconnect: globalThis.fetch.preconnect },
     );
 
-    const { dir, tools } = registerToolsForTest(
-      { search: { model: "gpt-6-luna" }, fetch: { maxChars: 500 } },
-      mockFetch,
-      { writeFullOutput: () => "/tmp/pi-fetch-snapshot.md" },
-    );
+    const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch, {
+      maxOutputBytes: 500,
+      writeFullOutput: (_content, prefix) => `/tmp/${prefix}-snapshot.md`,
+    });
     try {
       const searchTool = tools.get("web_search");
-      const fetchTool = tools.get("fetch_content");
+      const fetchTool = tools.get("web_fetch");
       if (!searchTool || !fetchTool) {
-        throw new Error("Expected web_search and fetch_content tools");
+        throw new Error("Expected web_search and web_fetch tools");
       }
-      const sessionModel = makeTestModel("openai-codex", "gpt-6-luna");
       const fakeCtx = {
-        model: sessionModel,
         modelRegistry: {
           getProviderAuth: async () => ({ auth: { apiKey: token }, source: "OAuth" }),
-          find: () => sessionModel,
-          streamSimple: (model: Model<Api>, context: Context) =>
-            makeStream(
-              context.systemPrompt?.includes("fetched page")
-                ? "The Pro plan costs $20/month."
-                : "Bun 1.4.5 includes built-in snapshot testing.\n\n## Sources\n\n- [Bun Test Snapshots](https://bun.sh/docs/test/snapshots)",
-              model,
-            ),
         },
       } as unknown as ExtensionToolContext;
 
@@ -207,9 +151,9 @@ describe("web-tools extension integration", () => {
         undefined,
         fakeCtx,
       );
-      const sumSearch = await searchTool.execute(
-        "snap-s-sum",
-        { queries: ["bun snapshots"], summarize: true },
+      const truncSearch = await searchTool.execute(
+        "snap-s-trunc",
+        { queries: ["long query"] },
         undefined,
         undefined,
         fakeCtx,
@@ -228,25 +172,17 @@ describe("web-tools extension integration", () => {
         undefined,
         fakeCtx,
       );
-      const sumFetch = await fetchTool.execute(
-        "snap-f-sum",
-        { url: "https://example.com/pricing", prompt: "What is the price?" },
-        undefined,
-        undefined,
-        fakeCtx,
-      );
 
       expect(rawSearch.content).toMatchSnapshot("web_search raw output blocks");
-      expect(sumSearch.content).toMatchSnapshot("web_search summarized output blocks");
-      expect(rawFetch.content).toMatchSnapshot("fetch_content raw output blocks");
-      expect(truncFetch.content).toMatchSnapshot("fetch_content truncated output blocks");
-      expect(sumFetch.content).toMatchSnapshot("fetch_content summarized output blocks");
+      expect(truncSearch.content).toMatchSnapshot("web_search truncated output blocks");
+      expect(rawFetch.content).toMatchSnapshot("web_fetch raw output blocks");
+      expect(truncFetch.content).toMatchSnapshot("web_fetch truncated output blocks");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("loads cleanly through pi DefaultResourceLoader and registers web_search + fetch_content", async () => {
+  test("loads cleanly through pi DefaultResourceLoader and registers web_search + web_fetch", async () => {
     const dir = mkdtempSync(join(tmpdir(), "pi-web-tools-loader-"));
     try {
       const loaded = await loadPackageExtensions({
@@ -261,145 +197,29 @@ describe("web-tools extension integration", () => {
         }
       }
       expect(registeredTools).toContain("web_search");
-      expect(registeredTools).toContain("fetch_content");
+      expect(registeredTools).toContain("web_fetch");
+      expect(registeredTools).not.toContain("fetch_content");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("uses dedicated system prompts with Current date, supports current[:level], and propagates summary errors", async () => {
-    const token = makeFakeCodexJwt("acct_ext_1");
-    const capturedContexts: Array<{
-      modelId: string;
-      systemPrompt: string;
-      cacheRetention: unknown;
-      reasoning: unknown;
-    }> = [];
-    const mockFetch: typeof globalThis.fetch = Object.assign(
-      async (input: string | URL | Request) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-        if (url.includes("/codex/alpha/search")) {
-          return new Response(
-            JSON.stringify({
-              output: "Raw answer \uE200cite\uE202turn0search0\uE201 [wordlim 200]",
-              results: [
-                {
-                  type: "text_result",
-                  title: "Bun Docs",
-                  url: "https://bun.sh/docs?utm_source=openai",
-                  snippet: "Fast JS runtime.",
-                },
-              ],
-            }),
-            { status: 200, headers: { "Content-Type": "application/json" } },
-          );
-        }
-        return new Response("# Pricing\n\nPro plan costs $20/month.\n", {
-          status: 200,
-          headers: { "Content-Type": "text/markdown" },
-        });
-      },
-      { preconnect: globalThis.fetch.preconnect },
-    );
-
-    const { dir, tools } = registerToolsForTest(
-      {
-        search: {
-          model: "gpt-6-luna",
-          autoSummary: {
-            enabled: true,
-            model: "current:low",
-            maxOutputTokens: 800,
-          },
-        },
-        fetch: {
-          summaryModel: "current:off",
-          summaryMaxOutputTokens: 500,
-        },
-      },
-      mockFetch,
-    );
-
-    try {
-      const searchTool = tools.get("web_search");
-      const fetchTool = tools.get("fetch_content");
-      if (!searchTool || !fetchTool) {
-        throw new Error("Expected tools");
-      }
-      const sessionModel = makeTestModel("anthropic", "claude-sonnet-4-6");
-      const fakeCtx = {
-        model: sessionModel,
-        modelRegistry: {
-          getProviderAuth: async () => ({ auth: { apiKey: token }, source: "OAuth" }),
-          find: () => undefined,
-          streamSimple: (
-            model: Model<Api>,
-            context: Context,
-            opts?: { cacheRetention?: unknown; reasoning?: unknown },
-          ) => {
-            capturedContexts.push({
-              modelId: `${model.provider}/${model.id}`,
-              systemPrompt: context.systemPrompt ?? "",
-              cacheRetention: opts?.cacheRetention,
-              reasoning: opts?.reasoning,
-            });
-            return makeStream("Concise answer.", model);
-          },
-        },
-      } as unknown as ExtensionToolContext;
-
-      const searchRes = await searchTool.execute(
-        "call-s",
-        { queries: ["bun runtime"] },
-        undefined,
-        undefined,
-        fakeCtx,
-      );
-      const fetchRes = await fetchTool.execute(
-        "call-f",
-        { url: "https://example.com/pricing", prompt: "What is the price?" },
-        undefined,
-        undefined,
-        fakeCtx,
-      );
-
-      expect(searchRes.usage?.totalTokens).toBe(140);
-      expect(fetchRes.usage?.totalTokens).toBe(140);
-      expect(capturedContexts).toHaveLength(2);
-      expect(capturedContexts[0]?.modelId).toBe("anthropic/claude-sonnet-4-6");
-      expect(capturedContexts[0]?.reasoning).toBe("low");
-      expect(capturedContexts[0]?.cacheRetention).toBe("none");
-      expect(capturedContexts[0]?.systemPrompt).toContain("Current date: 2026-12-19");
-      expect(capturedContexts[0]?.systemPrompt).toContain("## Sources");
-
-      expect(capturedContexts[1]?.modelId).toBe("anthropic/claude-sonnet-4-6");
-      expect(capturedContexts[1]?.reasoning).toBeUndefined();
-      expect(capturedContexts[1]?.systemPrompt).toContain("Current date: 2026-12-19");
-      expect(capturedContexts[1]?.systemPrompt).toContain("Not found in fetched content.");
-
-      // Summary model failures propagate directly instead of falling back silently
-      const brokenCtx = {
-        model: undefined,
-        modelRegistry: {
-          getProviderAuth: async () => ({ auth: { apiKey: token }, source: "OAuth" }),
-          find: () => undefined,
-        },
-      } as unknown as ExtensionToolContext;
-      await expect(
-        searchTool.execute("call-err", { queries: ["bun"] }, undefined, undefined, brokenCtx),
-      ).rejects.toThrow(/No active model/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("fetch_content falls back to HTML when text/markdown returns a near-empty shell, and saves full truncated output to disk", async () => {
+  test("web_fetch falls back to HTML when text/markdown returns a near-empty shell, and both tools spill truncated output to disk", async () => {
+    const token = makeFakeCodexJwt("acct_spill_1");
     const accepts: string[] = [];
     const mockFetch: typeof globalThis.fetch = Object.assign(
       async (input: string | URL | Request, init?: RequestInit) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes("/codex/alpha/search")) {
+          return new Response(
+            JSON.stringify({
+              output: "Search spill line.\n".repeat(40),
+              results: [],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
         const accept = new Headers(init?.headers).get("accept") ?? "";
         accepts.push(accept);
 
@@ -424,14 +244,21 @@ describe("web-tools extension integration", () => {
       { preconnect: globalThis.fetch.preconnect },
     );
 
-    const { dir, tools } = registerToolsForTest({ fetch: { maxChars: 500 } }, mockFetch);
-    let savedPath: string | undefined;
+    const { dir, tools } = registerToolsForTest({ search: { model: "gpt-6-luna" } }, mockFetch, {
+      maxOutputBytes: 500,
+    });
+    const savedPaths: string[] = [];
     try {
-      const fetchTool = tools.get("fetch_content");
-      if (!fetchTool) {
-        throw new Error("Expected fetch_content");
+      const searchTool = tools.get("web_search");
+      const fetchTool = tools.get("web_fetch");
+      if (!searchTool || !fetchTool) {
+        throw new Error("Expected web_search and web_fetch");
       }
-      const fakeCtx = {} as unknown as ExtensionToolContext;
+      const fakeCtx = {
+        modelRegistry: {
+          getProviderAuth: async () => ({ auth: { apiKey: token }, source: "OAuth" }),
+        },
+      } as unknown as ExtensionToolContext;
 
       const fallbackRes = await fetchTool.execute(
         "call-fallback",
@@ -446,24 +273,48 @@ describe("web-tools extension integration", () => {
         "Substantial body content for fallback verification.",
       );
 
-      const truncRes = await fetchTool.execute(
-        "call-trunc",
+      const truncFetchRes = await fetchTool.execute(
+        "call-trunc-fetch",
         { url: "https://long.example.com/doc" },
         undefined,
         undefined,
         fakeCtx,
       );
-      const details = truncRes.details as { fullOutputPath?: string; truncated?: boolean };
-      savedPath = details.fullOutputPath;
-      expect(details.truncated).toBe(true);
-      expect(savedPath).toBeDefined();
-      if (savedPath) {
-        expect(existsSync(savedPath)).toBe(true);
-        expect(readFileSync(savedPath, "utf8")).toContain("Detailed line of markdown text.");
+      const fetchDetails = truncFetchRes.details as {
+        fullOutputPath?: string;
+        truncated?: boolean;
+      };
+      expect(fetchDetails.truncated).toBe(true);
+      expect(fetchDetails.fullOutputPath).toBeDefined();
+      if (fetchDetails.fullOutputPath) {
+        savedPaths.push(fetchDetails.fullOutputPath);
+        expect(existsSync(fetchDetails.fullOutputPath)).toBe(true);
+        expect(readFileSync(fetchDetails.fullOutputPath, "utf8")).toContain(
+          "Detailed line of markdown text.",
+        );
+      }
+
+      const truncSearchRes = await searchTool.execute(
+        "call-trunc-search",
+        { queries: ["spill"] },
+        undefined,
+        undefined,
+        fakeCtx,
+      );
+      const searchDetails = truncSearchRes.details as {
+        fullOutputPath?: string;
+        truncated?: boolean;
+      };
+      expect(searchDetails.truncated).toBe(true);
+      expect(searchDetails.fullOutputPath).toBeDefined();
+      if (searchDetails.fullOutputPath) {
+        savedPaths.push(searchDetails.fullOutputPath);
+        expect(existsSync(searchDetails.fullOutputPath)).toBe(true);
+        expect(readFileSync(searchDetails.fullOutputPath, "utf8")).toContain("Search spill line.");
       }
     } finally {
-      if (savedPath) {
-        rmSync(savedPath, { force: true });
+      for (const path of savedPaths) {
+        rmSync(path, { force: true });
       }
       rmSync(dir, { recursive: true, force: true });
     }

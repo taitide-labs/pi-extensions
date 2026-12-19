@@ -1,17 +1,17 @@
-import type { ExtensionContext, ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import {
+  DEFAULT_MAX_BYTES,
+  DEFAULT_MAX_LINES,
+  type ExtensionContext,
+  type ExtensionFactory,
+} from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { loadWebToolsConfig, type WebToolsConfigLoadResult } from "./config.ts";
-import {
-  extractMarkdownDocument,
-  MIN_USEFUL_CONTENT_CHARS,
-  truncateMarkdownSafely,
-  writeFullMarkdownTempFile,
-} from "./fetch-extract.ts";
+import { extractMarkdownDocument, MIN_USEFUL_CONTENT_CHARS } from "./fetch-extract.ts";
 import { buildFetchContentBlocks } from "./fetch-format.ts";
 import { fetchDocument, type LookupFn } from "./fetch-http.ts";
 import { type CodexEnvironment, executeCodexSearch } from "./search-codex.ts";
-import { buildSearchContentBlocks, buildSearchSummaryInput } from "./search-format.ts";
-import { summarizeUntrustedMarkdown } from "./summarize.ts";
+import { formatSearchMarkdown } from "./search-format.ts";
+import { truncateMarkdownSafely, writeFullMarkdownTempFile } from "./truncate.ts";
 
 export interface WebToolsExtensionOptions {
   readonly configPath?: string;
@@ -19,8 +19,9 @@ export interface WebToolsExtensionOptions {
   readonly lookupFn?: LookupFn;
   readonly createRequestId?: () => string;
   readonly codexEnv?: CodexEnvironment;
-  readonly now?: () => Date;
-  readonly writeFullOutput?: (content: string) => string;
+  readonly maxOutputLines?: number;
+  readonly maxOutputBytes?: number;
+  readonly writeFullOutput?: (content: string, prefix: string) => string;
 }
 
 const WEB_SEARCH_PARAMETERS = Type.Object({
@@ -45,24 +46,13 @@ const WEB_SEARCH_PARAMETERS = Type.Object({
       description: "Search context breadth.",
     }),
   ),
-  summarize: Type.Optional(
-    Type.Boolean({
-      description: "Summarize results instead of returning raw output (overrides default setting).",
-    }),
-  ),
 });
 
-const FETCH_CONTENT_PARAMETERS = Type.Object({
+const WEB_FETCH_PARAMETERS = Type.Object({
   url: Type.String({
     minLength: 1,
     description: "HTTP or HTTPS URL to fetch.",
   }),
-  prompt: Type.Optional(
-    Type.String({
-      minLength: 1,
-      description: "Question or extraction instruction to answer from the fetched page.",
-    }),
-  ),
 });
 
 function requireUsableConfig(loadResult: WebToolsConfigLoadResult) {
@@ -75,6 +65,9 @@ function requireUsableConfig(loadResult: WebToolsConfigLoadResult) {
 export function createWebToolsExtension(options?: WebToolsExtensionOptions): ExtensionFactory {
   return (pi) => {
     const configLoadResult = loadWebToolsConfig(options?.configPath);
+    const maxOutputLines = options?.maxOutputLines ?? DEFAULT_MAX_LINES;
+    const maxOutputBytes = options?.maxOutputBytes ?? DEFAULT_MAX_BYTES;
+    const writeFullOutput = options?.writeFullOutput ?? writeFullMarkdownTempFile;
     let warnedInvalidConfig = false;
 
     const notifyInvalidConfigOnce = (ctx: ExtensionContext) => {
@@ -95,7 +88,7 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
     pi.registerTool({
       name: "web_search",
       label: "Web Search",
-      description: "Search the web and return Markdown results with source links.",
+      description: `Search the web and return Markdown results with source links. Output is truncated to ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a temp file.`,
       promptSnippet: "Search the web and return Markdown results with sources",
       parameters: WEB_SEARCH_PARAMETERS,
       executionMode: "parallel",
@@ -118,51 +111,36 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
           },
         );
 
-        const shouldSummarize = params.summarize ?? config.search.autoSummary.enabled;
-        if (shouldSummarize) {
-          const summary = await summarizeUntrustedMarkdown(
-            {
-              task: { mode: "search", queries: params.queries },
-              content: buildSearchSummaryInput(searchResult),
-              modelSelector: config.search.autoSummary.model,
-              maxOutputTokens: config.search.autoSummary.maxOutputTokens,
-              ...(options?.now ? { now: options.now } : {}),
-            },
-            ctx,
-            signal,
-          );
-          const body = summary.truncatedInput
-            ? `${summary.markdown}\n\n_Note: Input was truncated to ${summary.inputChars} of ${summary.originalInputChars} chars for summary context._`
-            : summary.markdown;
-          return {
-            content: buildSearchContentBlocks(searchResult, body),
-            usage: summary.usage,
-            details: {
-              queries: params.queries,
-              resultCount: searchResult.items.length,
-              summarizedBy: summary.model,
-            },
-          };
-        }
+        const fullMarkdown = formatSearchMarkdown(searchResult);
+        const truncated = truncateMarkdownSafely(fullMarkdown, {
+          maxLines: maxOutputLines,
+          maxBytes: maxOutputBytes,
+          filePrefix: "pi-web-search",
+          writeFullOutput,
+        });
 
         return {
-          content: buildSearchContentBlocks(searchResult),
+          content: [{ type: "text", text: truncated.markdown }],
           details: {
             queries: params.queries,
             resultCount: searchResult.items.length,
+            totalLines: truncated.totalLines,
+            totalBytes: truncated.totalBytes,
+            truncated: truncated.truncated,
+            ...(truncated.fullOutputPath ? { fullOutputPath: truncated.fullOutputPath } : {}),
           },
         };
       },
     });
 
     pi.registerTool({
-      name: "fetch_content",
-      label: "Fetch Content",
-      description: "Fetch a web page as Markdown, or answer a prompt from its content.",
-      promptSnippet: "Fetch a URL as Markdown or answer a prompt from its content",
-      parameters: FETCH_CONTENT_PARAMETERS,
+      name: "web_fetch",
+      label: "Web Fetch",
+      description: `Fetch a web page as Markdown. Output is truncated to ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a temp file.`,
+      promptSnippet: "Fetch a URL and return its content as Markdown",
+      parameters: WEB_FETCH_PARAMETERS,
       executionMode: "parallel",
-      async execute(_toolCallId, params, signal, _onUpdate, ctx) {
+      async execute(_toolCallId, params, signal) {
         const config = requireUsableConfig(configLoadResult);
         const fetched = await fetchDocument(params.url, config.fetch, {
           fetchFn: options?.fetchFn,
@@ -190,43 +168,10 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
           }
         }
 
-        const writeFullOutput = options?.writeFullOutput ?? writeFullMarkdownTempFile;
-
-        if (params.prompt) {
-          const summary = await summarizeUntrustedMarkdown(
-            {
-              task: { mode: "fetch", question: params.prompt, sourceUrl: extracted.url },
-              content: extracted.markdown,
-              modelSelector: config.fetch.summaryModel,
-              maxOutputTokens: config.fetch.summaryMaxOutputTokens,
-              ...(options?.now ? { now: options.now } : {}),
-            },
-            ctx,
-            signal,
-          );
-          const fullOutputPath = summary.truncatedInput
-            ? writeFullOutput(extracted.markdown)
-            : undefined;
-          const body = fullOutputPath
-            ? `${summary.markdown}\n\n[Input was truncated to ${summary.inputChars} of ${extracted.markdown.length} chars for summary context. Full output: ${fullOutputPath}]`
-            : summary.markdown;
-
-          return {
-            content: buildFetchContentBlocks(extracted, body),
-            usage: summary.usage,
-            details: {
-              url: extracted.url,
-              title: extracted.title,
-              source: extracted.source,
-              totalChars: extracted.markdown.length,
-              truncated: summary.truncatedInput,
-              ...(fullOutputPath ? { fullOutputPath } : {}),
-              summarizedBy: summary.model,
-            },
-          };
-        }
-
-        const truncated = truncateMarkdownSafely(extracted.markdown, config.fetch.maxChars, {
+        const truncated = truncateMarkdownSafely(extracted.markdown, {
+          maxLines: maxOutputLines,
+          maxBytes: maxOutputBytes,
+          filePrefix: "pi-web-fetch",
           writeFullOutput,
         });
         return {
@@ -235,7 +180,8 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
             url: extracted.url,
             title: extracted.title,
             source: extracted.source,
-            totalChars: truncated.totalChars,
+            totalLines: truncated.totalLines,
+            totalBytes: truncated.totalBytes,
             truncated: truncated.truncated,
             ...(truncated.fullOutputPath ? { fullOutputPath: truncated.fullOutputPath } : {}),
           },

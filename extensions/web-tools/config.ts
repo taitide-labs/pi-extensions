@@ -2,41 +2,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
-export type SummaryThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-
-export type ModelSelector =
-  | {
-      readonly kind: "current";
-      readonly thinkingLevel?: SummaryThinkingLevel;
-    }
-  | {
-      readonly kind: "explicit";
-      readonly provider: string;
-      readonly id: string;
-      readonly thinkingLevel?: SummaryThinkingLevel;
-    };
-
-interface SearchAutoSummaryConfig {
-  readonly enabled: boolean;
-  readonly model?: ModelSelector;
-  readonly maxOutputTokens: number;
-}
-
 export interface SearchConfig {
   readonly model?: string;
   readonly maxOutputTokens: number;
   readonly timeoutMs: number;
   readonly codexVersion: string;
-  readonly autoSummary: SearchAutoSummaryConfig;
 }
 
 export interface FetchConfig {
   readonly timeoutMs: number;
   readonly maxBytes: number;
-  readonly maxChars: number;
   readonly allowPrivateNetwork: boolean;
-  readonly summaryModel?: ModelSelector;
-  readonly summaryMaxOutputTokens: number;
 }
 
 export interface WebToolsConfig {
@@ -59,29 +35,13 @@ export const DEFAULT_WEB_TOOLS_CONFIG: WebToolsConfig = {
     maxOutputTokens: 4000,
     timeoutMs: 60_000,
     codexVersion: "0.118.0",
-    autoSummary: {
-      enabled: false,
-      maxOutputTokens: 1500,
-    },
   },
   fetch: {
     timeoutMs: 15_000,
     maxBytes: 5 * 1024 * 1024,
-    maxChars: 30_000,
     allowPrivateNetwork: false,
-    summaryMaxOutputTokens: 2000,
   },
 };
-
-const THINKING_LEVELS: ReadonlySet<string> = new Set<SummaryThinkingLevel>([
-  "off",
-  "minimal",
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -89,10 +49,6 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function isErrnoWithCode(error: unknown, code: string): boolean {
   return isPlainRecord(error) && error.code === code;
-}
-
-function isSummaryThinkingLevel(value: string): value is SummaryThinkingLevel {
-  return THINKING_LEVELS.has(value);
 }
 
 function parsePositiveInt(
@@ -136,100 +92,6 @@ function parseNonEmptyString(
   return { ok: true, value: value.trim() };
 }
 
-export function parseModelSelector(
-  value: unknown,
-  field: string,
-): { ok: true; value: ModelSelector | undefined } | { ok: false; error: string } {
-  if (value === undefined) {
-    return { ok: true, value: undefined };
-  }
-  if (typeof value !== "string" || value.trim().length === 0) {
-    return {
-      ok: false,
-      error: `${field} must be a "provider/model-id[:thinking]" or "current[:thinking]" string`,
-    };
-  }
-  const trimmed = value.trim();
-  const colonIndex = trimmed.lastIndexOf(":");
-  let base = trimmed;
-  let thinkingLevel: SummaryThinkingLevel | undefined;
-  if (colonIndex > 0) {
-    const suffix = trimmed.slice(colonIndex + 1);
-    if (isSummaryThinkingLevel(suffix)) {
-      base = trimmed.slice(0, colonIndex);
-      thinkingLevel = suffix;
-    }
-  }
-  if (base === "current") {
-    return {
-      ok: true,
-      value: {
-        kind: "current",
-        ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-      },
-    };
-  }
-  const slashIndex = base.indexOf("/");
-  if (slashIndex <= 0 || slashIndex >= base.length - 1) {
-    return {
-      ok: false,
-      error: `${field} must use "provider/model-id" or "current" (optional ":thinking") format`,
-    };
-  }
-  return {
-    ok: true,
-    value: {
-      kind: "explicit",
-      provider: base.slice(0, slashIndex),
-      id: base.slice(slashIndex + 1),
-      ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
-    },
-  };
-}
-
-function parseAutoSummaryConfig(
-  raw: unknown,
-): { ok: true; value: SearchAutoSummaryConfig } | { ok: false; error: string } {
-  if (raw === undefined) {
-    return { ok: true, value: DEFAULT_WEB_TOOLS_CONFIG.search.autoSummary };
-  }
-  if (!isPlainRecord(raw)) {
-    return { ok: false, error: "search.autoSummary must be an object" };
-  }
-
-  const enabled = parseBoolean(
-    raw.enabled,
-    "search.autoSummary.enabled",
-    DEFAULT_WEB_TOOLS_CONFIG.search.autoSummary.enabled,
-  );
-  if (!enabled.ok) {
-    return enabled;
-  }
-
-  const model = parseModelSelector(raw.model, "search.autoSummary.model");
-  if (!model.ok) {
-    return model;
-  }
-
-  const maxOutputTokens = parsePositiveInt(
-    raw.maxOutputTokens,
-    "search.autoSummary.maxOutputTokens",
-    DEFAULT_WEB_TOOLS_CONFIG.search.autoSummary.maxOutputTokens,
-  );
-  if (!maxOutputTokens.ok) {
-    return maxOutputTokens;
-  }
-
-  return {
-    ok: true,
-    value: {
-      enabled: enabled.value,
-      ...(model.value !== undefined ? { model: model.value } : {}),
-      maxOutputTokens: maxOutputTokens.value,
-    },
-  };
-}
-
 function parseSearchConfig(
   raw: unknown,
 ): { ok: true; value: SearchConfig } | { ok: false; error: string } {
@@ -268,11 +130,6 @@ function parseSearchConfig(
     return codexVersion;
   }
 
-  const autoSummary = parseAutoSummaryConfig(raw.autoSummary);
-  if (!autoSummary.ok) {
-    return autoSummary;
-  }
-
   return {
     ok: true,
     value: {
@@ -280,7 +137,6 @@ function parseSearchConfig(
       maxOutputTokens: maxOutputTokens.value,
       timeoutMs: timeoutMs.value,
       codexVersion: codexVersion.value ?? DEFAULT_WEB_TOOLS_CONFIG.search.codexVersion,
-      autoSummary: autoSummary.value,
     },
   };
 }
@@ -313,15 +169,6 @@ function parseFetchConfig(
     return maxBytes;
   }
 
-  const maxChars = parsePositiveInt(
-    raw.maxChars,
-    "fetch.maxChars",
-    DEFAULT_WEB_TOOLS_CONFIG.fetch.maxChars,
-  );
-  if (!maxChars.ok) {
-    return maxChars;
-  }
-
   const allowPrivateNetwork = parseBoolean(
     raw.allowPrivateNetwork,
     "fetch.allowPrivateNetwork",
@@ -331,29 +178,12 @@ function parseFetchConfig(
     return allowPrivateNetwork;
   }
 
-  const summaryModel = parseModelSelector(raw.summaryModel, "fetch.summaryModel");
-  if (!summaryModel.ok) {
-    return summaryModel;
-  }
-
-  const summaryMaxOutputTokens = parsePositiveInt(
-    raw.summaryMaxOutputTokens,
-    "fetch.summaryMaxOutputTokens",
-    DEFAULT_WEB_TOOLS_CONFIG.fetch.summaryMaxOutputTokens,
-  );
-  if (!summaryMaxOutputTokens.ok) {
-    return summaryMaxOutputTokens;
-  }
-
   return {
     ok: true,
     value: {
       timeoutMs: timeoutMs.value,
       maxBytes: maxBytes.value,
-      maxChars: maxChars.value,
       allowPrivateNetwork: allowPrivateNetwork.value,
-      ...(summaryModel.value !== undefined ? { summaryModel: summaryModel.value } : {}),
-      summaryMaxOutputTokens: summaryMaxOutputTokens.value,
     },
   };
 }

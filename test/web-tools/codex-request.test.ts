@@ -50,10 +50,6 @@ const BASE_CONFIG: SearchConfig = {
   maxOutputTokens: 4000,
   timeoutMs: 60_000,
   codexVersion: "0.118.0",
-  autoSummary: {
-    enabled: false,
-    maxOutputTokens: 1500,
-  },
 };
 
 describe("OpenAI Codex alpha/search request contract snapshots", () => {
