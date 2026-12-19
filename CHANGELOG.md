@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.12.0](https://github.com/taitide-labs/pi-extensions/compare/v0.11.0...v0.12.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bg-bash:** 移除 bg-bash 扩展与随附 subagent 技能 ([#54](https://github.com/taitide-labs/pi-extensions/issues/54))
+
+### Code Refactoring
+
+* **bg-bash:** 移除 bg-bash 扩展与随附 subagent 技能 ([#54](https://github.com/taitide-labs/pi-extensions/issues/54)) ([@superxxl](https://github.com/superxxl)) ([b1bd204](https://github.com/taitide-labs/pi-extensions/commit/b1bd2043903d082d7be621692d387fbc6a44fedb))
+
 ## [0.11.0](https://github.com/taitide-labs/pi-extensions/compare/v0.10.0...v0.11.0) (2026-12-19)
 
 
