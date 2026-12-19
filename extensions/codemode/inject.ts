@@ -1,3 +1,5 @@
+import type { CodemodeDataEntry } from "./prompt.ts";
+
 const OPTIONS_DIRECTIVE_PREFIX = "// @options:";
 const LINE_SEPARATOR_PATTERN = /\u2028|\u2029/g;
 
@@ -16,6 +18,25 @@ export function serializeDataLiteral(data: unknown): string {
   return serialized.replace(LINE_SEPARATOR_PATTERN, escapeLineSeparators);
 }
 
+export function buildDataMap(entries?: readonly CodemodeDataEntry[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  if (!entries) {
+    return map;
+  }
+  for (const entry of entries) {
+    if (Object.prototype.hasOwnProperty.call(map, entry.name)) {
+      throw new Error(`Duplicate data entry name: "${entry.name}"`);
+    }
+    Object.defineProperty(map, entry.name, {
+      value: entry.value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return map;
+}
+
 function hasMisplacedOptionsDirective(lines: readonly string[]): boolean {
   for (const line of lines.slice(1)) {
     if (line.trimStart().startsWith(OPTIONS_DIRECTIVE_PREFIX)) {
@@ -25,8 +46,9 @@ function hasMisplacedOptionsDirective(lines: readonly string[]): boolean {
   return false;
 }
 
-function formatDataBindingExpression(data: unknown): string {
-  const literal = serializeDataLiteral(data);
+function formatDataBindingExpression(entries?: readonly CodemodeDataEntry[]): string {
+  const dataMap = buildDataMap(entries);
+  const literal = serializeDataLiteral(dataMap);
   if (literal.includes('"__proto__":')) {
     return `JSON.parse(${serializeDataLiteral(literal)})`;
   }
@@ -49,7 +71,7 @@ function formatCustomNamespaceApiProxy(
 
 export function injectDataIntoScript(
   code: string,
-  data: unknown,
+  data?: readonly CodemodeDataEntry[],
   customNamespaceTools?: Readonly<Record<string, readonly string[]>>,
 ): string {
   if (code.trim() === "") {
