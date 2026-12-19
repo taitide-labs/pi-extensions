@@ -1,3 +1,0 @@
-interface:
-  display_name: Subagent
-  short_description: Run isolated Pi subagents asynchronously via background bash
