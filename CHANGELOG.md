@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.10.0](https://github.com/taitide-labs/pi-extensions/compare/v0.9.0...v0.10.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **web-tools:** 要求 search.model 使用 provider/model-id 全称以支持第三方 OpenAI ([#50](https://github.com/taitide-labs/pi-extensions/issues/50))
+
+### Code Refactoring
+
+* **web-tools:** 要求 search.model 使用 provider/model-id 全称以支持第三方 OpenAI ([#50](https://github.com/taitide-labs/pi-extensions/issues/50)) ([@superxxl](https://github.com/superxxl)) ([857573c](https://github.com/taitide-labs/pi-extensions/commit/857573cb598aad48b2cb5a734143064e47458639))
+
 ## [0.9.0](https://github.com/taitide-labs/pi-extensions/compare/v0.8.0...v0.9.0) (2026-12-19)
 
 
