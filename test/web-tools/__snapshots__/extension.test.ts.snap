@@ -2,7 +2,7 @@
 
 exports[`web-tools extension integration registered tool schemas and descriptions match snapshot: web_search tool definition 1`] = `
 {
-  "description": "Search the web and return Markdown results with source links.",
+  "description": "Search the web and return Markdown results with source links. Output is truncated to 2000 lines or 50KB (whichever is hit first); if truncated, full output is saved to a temp file.",
   "executionMode": "parallel",
   "label": "Web Search",
   "name": "web_search",
@@ -60,12 +60,6 @@ exports[`web-tools extension integration registered tool schemas and description
         "~kind": "Integer",
         "~optional": true,
       },
-      "summarize": {
-        "description": "Summarize results instead of returning raw output (overrides default setting).",
-        "type": "boolean",
-        "~kind": "Boolean",
-        "~optional": true,
-      },
     },
     "required": [
       "queries",
@@ -78,21 +72,14 @@ exports[`web-tools extension integration registered tool schemas and description
 }
 `;
 
-exports[`web-tools extension integration registered tool schemas and descriptions match snapshot: fetch_content tool definition 1`] = `
+exports[`web-tools extension integration registered tool schemas and descriptions match snapshot: web_fetch tool definition 1`] = `
 {
-  "description": "Fetch a web page as Markdown, or answer a prompt from its content.",
+  "description": "Fetch a web page as Markdown. Output is truncated to 2000 lines or 50KB (whichever is hit first); if truncated, full output is saved to a temp file.",
   "executionMode": "parallel",
-  "label": "Fetch Content",
-  "name": "fetch_content",
+  "label": "Web Fetch",
+  "name": "web_fetch",
   "parameters": {
     "properties": {
-      "prompt": {
-        "description": "Question or extraction instruction to answer from the fetched page.",
-        "minLength": 1,
-        "type": "string",
-        "~kind": "String",
-        "~optional": true,
-      },
       "url": {
         "description": "HTTP or HTTPS URL to fetch.",
         "minLength": 1,
@@ -107,15 +94,15 @@ exports[`web-tools extension integration registered tool schemas and description
     "~kind": "Object",
   },
   "promptGuidelines": undefined,
-  "promptSnippet": "Fetch a URL as Markdown or answer a prompt from its content",
+  "promptSnippet": "Fetch a URL and return its content as Markdown",
 }
 `;
 
-exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: web_search raw output blocks 1`] = `
+exports[`web-tools extension integration tool output block shapes match snapshot for raw and truncated modes: web_search raw output blocks 1`] = `
 [
   {
     "text": 
-"Bun 1.4.5 ships built-in snapshot testing.
+"Bun 1.4.5 ships built-in snapshot testing ([docs](https://bun.sh/docs/test/snapshots)).
 
 ## Sources
 
@@ -126,22 +113,35 @@ exports[`web-tools extension integration tool output block shapes match snapshot
 ]
 `;
 
-exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: web_search summarized output blocks 1`] = `
+exports[`web-tools extension integration tool output block shapes match snapshot for raw and truncated modes: web_search truncated output blocks 1`] = `
 [
   {
     "text": 
-"Bun 1.4.5 includes built-in snapshot testing.
+"Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
+Detailed search finding line.
 
-## Sources
-
-- [Bun Test Snapshots](https://bun.sh/docs/test/snapshots)"
+[Showing lines 1-16 of 34 (500B limit). Full output: /tmp/pi-web-search-snapshot.md]"
 ,
     "type": "text",
   },
 ]
 `;
 
-exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: fetch_content raw output blocks 1`] = `
+exports[`web-tools extension integration tool output block shapes match snapshot for raw and truncated modes: web_fetch raw output blocks 1`] = `
 [
   {
     "text": 
@@ -157,7 +157,7 @@ Pro plan costs $20/month."
 ]
 `;
 
-exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: fetch_content truncated output blocks 1`] = `
+exports[`web-tools extension integration tool output block shapes match snapshot for raw and truncated modes: web_fetch truncated output blocks 1`] = `
 [
   {
     "text": 
@@ -182,21 +182,7 @@ Line of documentation content.
 Line of documentation content.
 Line of documentation content.
 
-[Showing lines 1-17 of 42. Full output: /tmp/pi-fetch-snapshot.md]"
-,
-    "type": "text",
-  },
-]
-`;
-
-exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: fetch_content summarized output blocks 1`] = `
-[
-  {
-    "text": 
-"url: https://example.com/pricing
-title: Pricing
-
-The Pro plan costs $20/month."
+[Showing lines 1-17 of 42 (500B limit). Full output: /tmp/pi-web-fetch-snapshot.md]"
 ,
     "type": "text",
   },

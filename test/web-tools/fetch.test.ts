@@ -1,11 +1,8 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_WEB_TOOLS_CONFIG } from "@/web-tools/config.ts";
-import {
-  cleanMarkdown,
-  extractMarkdownDocument,
-  truncateMarkdownSafely,
-} from "@/web-tools/fetch-extract.ts";
+import { cleanMarkdown, extractMarkdownDocument } from "@/web-tools/fetch-extract.ts";
+import { truncateMarkdownSafely } from "@/web-tools/truncate.ts";
 import {
   fetchDocument,
   isPrivateOrReservedIp,
@@ -25,7 +22,7 @@ function makeMockFetch(
 
 const publicLookup: LookupFn = async () => [{ address: "93.184.216.34", family: 4 }];
 
-describe("fetch_content HTTP, SSRF & Markdown extraction", () => {
+describe("web_fetch HTTP, SSRF, Markdown extraction & truncation", () => {
   test("validates http and https URLs only", () => {
     expect(validateFetchUrl("https://example.com/docs").href).toBe("https://example.com/docs");
     expect(() => validateFetchUrl("file:///etc/passwd")).toThrow(/Only http and https/);
@@ -286,9 +283,10 @@ describe("fetch_content HTTP, SSRF & Markdown extraction", () => {
     expect(cleaned).toBe("Before 👨‍👩‍👧‍👦 [Logo] and raw  after.\n\nEnd.");
 
     const indentedFence = "Intro\n\n  ```ts\n" + "const x = 1;\n".repeat(30) + "  ```\n\nFooter";
-    const truncated = truncateMarkdownSafely(indentedFence, 120);
+    const truncated = truncateMarkdownSafely(indentedFence, { maxBytes: 120 });
     try {
       expect(truncated.truncated).toBe(true);
+      expect(truncated.truncatedBy).toBe("bytes");
       expect(truncated.fullOutputPath).toBeDefined();
       if (truncated.fullOutputPath) {
         expect(existsSync(truncated.fullOutputPath)).toBe(true);
@@ -296,6 +294,7 @@ describe("fetch_content HTTP, SSRF & Markdown extraction", () => {
       }
       expect(truncated.markdown).toContain("```");
       expect(truncated.markdown).toContain("[Showing lines 1-");
+      expect(truncated.markdown).toContain("(120B limit)");
       expect(truncated.markdown).toContain(`Full output: ${truncated.fullOutputPath}]`);
       const fenceLines = truncated.markdown
         .split("\n")
@@ -306,5 +305,32 @@ describe("fetch_content HTTP, SSRF & Markdown extraction", () => {
         rmSync(truncated.fullOutputPath, { force: true });
       }
     }
+  });
+
+  test("truncates by line limit and slices oversized first line on UTF-8 boundaries", () => {
+    const manyLines = Array.from({ length: 10 }, (_, idx) => `Line ${idx + 1}`).join("\n");
+    const byLines = truncateMarkdownSafely(manyLines, {
+      maxLines: 3,
+      maxBytes: 10_000,
+      writeFullOutput: () => "/tmp/pi-lines.md",
+    });
+    expect(byLines.truncated).toBe(true);
+    expect(byLines.truncatedBy).toBe("lines");
+    expect(byLines.outputLines).toBe(3);
+    expect(byLines.markdown).toBe(
+      "Line 1\nLine 2\nLine 3\n\n[Showing lines 1-3 of 10. Full output: /tmp/pi-lines.md]",
+    );
+
+    const longFirstLine = "你好世界".repeat(10);
+    const byFirstLine = truncateMarkdownSafely(longFirstLine, {
+      maxBytes: 10,
+      writeFullOutput: () => "/tmp/pi-first-line.md",
+    });
+    expect(byFirstLine.truncated).toBe(true);
+    expect(byFirstLine.truncatedBy).toBe("bytes");
+    expect(byFirstLine.markdown).toContain("你好世");
+    expect(byFirstLine.markdown).not.toContain("\uFFFD");
+    expect(byFirstLine.markdown).toContain("Line 1 exceeds 10B limit");
+    expect(byFirstLine.markdown).toContain("Full output: /tmp/pi-first-line.md");
   });
 });
