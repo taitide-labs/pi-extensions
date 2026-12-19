@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/taitide-labs/pi-extensions/compare/v0.12.0...v0.13.0) (2026-12-19)
+
+
+### Features
+
+* **codemode:** 支持工具 hide 与 direct 展示模式 ([#57](https://github.com/taitide-labs/pi-extensions/issues/57)) ([@superxxl](https://github.com/superxxl)) ([49cbe1d](https://github.com/taitide-labs/pi-extensions/commit/49cbe1d25f4de7ca5641a54c657f2e8eb2d290ea))
+
 ## [0.12.0](https://github.com/taitide-labs/pi-extensions/compare/v0.11.0...v0.12.0) (2026-12-19)
 
 
