@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/taitide-labs/pi-extensions/compare/v0.4.2...v0.5.0) (2026-12-19)
+
+
+### Features
+
+* **web-tools:** 新增 web_search 与 fetch_content 扩展 ([#39](https://github.com/taitide-labs/pi-extensions/issues/39)) ([@superxxl](https://github.com/superxxl)) ([52faa46](https://github.com/taitide-labs/pi-extensions/commit/52faa46ef4f6c9f3a1a677b7fe2dd09f9b7b8a31))
+
+
+### Bug Fixes
+
+* **codemode:** 优化工具描述以约束载荷分离与原始文本输出 ([#38](https://github.com/taitide-labs/pi-extensions/issues/38)) ([@superxxl](https://github.com/superxxl)) ([9bf297f](https://github.com/taitide-labs/pi-extensions/commit/9bf297f6080a8ffca10b8fff6c9a318cca5e3ad0))
+
 ## [0.4.2](https://github.com/taitide-labs/pi-extensions/compare/v0.4.1...v0.4.2) (2026-12-18)
 
 
