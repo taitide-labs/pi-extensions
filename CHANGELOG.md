@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0](https://github.com/taitide-labs/pi-extensions/compare/v0.7.0...v0.8.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **web-tools:** 移除内置总结能力、统一对齐 pi 截断并重命名 web_fetch ([#46](https://github.com/taitide-labs/pi-extensions/issues/46))
+
+### Code Refactoring
+
+* **web-tools:** 移除内置总结能力、统一对齐 pi 截断并重命名 web_fetch ([#46](https://github.com/taitide-labs/pi-extensions/issues/46)) ([@superxxl](https://github.com/superxxl)) ([f88c79f](https://github.com/taitide-labs/pi-extensions/commit/f88c79f680116e267d7ab38799ddf9b9ae6d0651))
+
 ## [0.7.0](https://github.com/taitide-labs/pi-extensions/compare/v0.6.0...v0.7.0) (2026-12-19)
 
 
