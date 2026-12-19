@@ -75,12 +75,12 @@ pi install npm:@taitide/pi-extensions
 
 ### 可选：配置网络搜索与网页读取
 
-如需使用 `web_search` 与 `web_fetch`，先执行 `pi auth login openai-codex` 完成 Codex OAuth 登录，再在 `~/.pi/agent/web-tools.json` 中配置模型与参数限制（不硬编码模型 ID）：
+如需使用 `web_search` 与 `web_fetch`，在 `~/.pi/agent/web-tools.json` 中通过完整 `provider/model-id` 指定搜索模型（支持官方 `openai-codex` 及在 `~/.pi/agent/models.json` 中配置的第三方 OpenAI / Codex 中转 provider）：
 
 ```json
 {
   "search": {
-    "model": "gpt-6-luna",
+    "model": "openai-codex/gpt-6-luna",
     "contextSize": "medium",
     "maxOutputTokens": 10000,
     "timeoutMs": 60000,
@@ -94,8 +94,8 @@ pi install npm:@taitide/pi-extensions
 }
 ```
 
-- 除 `search.model` 外其余字段均为可选并已对齐上游默认值（最小配置仅需 `{ "search": { "model": "<model-slug>" } }`）。
-- `search.model`：传给 OpenAI Codex `alpha/search` 的模型 slug；请求自动复用并续期 pi 的 `openai-codex` OAuth 凭证，使用 Codex CLI 对齐的隔离请求头且不发送对话历史。
+- 除 `search.model` 外其余字段均为可选并已对齐上游默认值（最小配置仅需 `{ "search": { "model": "openai-codex/gpt-6-luna" } }`）。
+- `search.model`：必须为 `provider/model-id` 全称；扩展通过 pi 的 `modelRegistry` 自动解析对应 provider 的 `baseUrl`、鉴权凭证（OAuth JWT 或 API Key）及自定义请求头，并使用 Codex CLI 对齐的隔离请求头调用 `alpha/search`，不发送对话历史。
 - `search.contextSize`（可选）：传给 `settings.search_context_size`（`"low"` / `"medium"` / `"high"`），省略时由服务端使用默认值。
 - `fetch.allowPrivateNetwork`：默认 `false`，拦截本机回环、私网与链路本地 IP（含 DNS 解析与重定向逐跳校验）；遇到仅支持 JavaScript 渲染的 SPA 空壳或 Cloudflare 挑战页时直接失败，不做隐式兜底。
 - 输出截断：`web_search` 与 `web_fetch` 统一对齐 pi 内置 `read` / `bash` 的 `2000` 行或 `50KB` 上限，超限时保留头部并落盘完整 Markdown 临时文件，方便通过 `read` 或 `grep` 续读。
