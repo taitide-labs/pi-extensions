@@ -2,6 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Container, Text } from "@earendil-works/pi-tui";
 import type {
   CODEMODE_DATA_PARAMETERS,
+  CodemodeDataEntry,
   CodemodeDataInput,
   NativeCodemodeSchema,
 } from "./prompt.ts";
@@ -15,78 +16,55 @@ const NEEDS_RAW_TEXT = /[\n\r\t"\\]/;
 // oxlint-disable-next-line no-control-regex -- detecting control characters is the purpose of this pattern.
 const UNSAFE_CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
 
-export function formatDataSummary(data: unknown): string {
-  const json = JSON.stringify(data) ?? "undefined";
-  const byteLength = Buffer.byteLength(json, "utf8");
+function isRawText(value: string): boolean {
+  return NEEDS_RAW_TEXT.test(value) && !UNSAFE_CONTROL.test(value);
+}
 
-  if (data === null) {
-    return `data: null (${byteLength}B)`;
+function formatKey(name: string): string {
+  return PLAIN_KEY.test(name) ? name : JSON.stringify(name);
+}
+
+export function formatDataSummary(entries: readonly CodemodeDataEntry[]): string {
+  let byteLength = 0;
+  for (const entry of entries) {
+    byteLength += Buffer.byteLength(entry.value, "utf8");
   }
-  if (Array.isArray(data)) {
-    return `data: array(${data.length}) (${byteLength}B)`;
+  if (entries.length === 0) {
+    return `data: {} (${byteLength}B)`;
   }
-  if (typeof data === "object") {
-    const keys = Object.keys(data);
-    const shownKeys = keys.slice(0, MAX_SUMMARY_KEYS).join(", ");
-    const overflow = keys.length > MAX_SUMMARY_KEYS ? `, +${keys.length - MAX_SUMMARY_KEYS}` : "";
-    return `data: { ${shownKeys}${overflow} } (${byteLength}B)`;
-  }
-  return `data: ${typeof data} (${byteLength}B)`;
+  const shownKeys = entries
+    .slice(0, MAX_SUMMARY_KEYS)
+    .map((entry) => entry.name)
+    .join(", ");
+  const overflow =
+    entries.length > MAX_SUMMARY_KEYS ? `, +${entries.length - MAX_SUMMARY_KEYS}` : "";
+  return `data: { ${shownKeys}${overflow} } (${byteLength}B)`;
 }
 
 /**
- * Renders `data` as an indented tree, never truncated, matching the expanded native `code` view.
- * Scalars stay JSON literals; multiline or escape-heavy strings print as raw text blocks
- * (`| N lines`) so payloads read as written instead of as escaped JSON.
+ * Renders `data` entries as an indented key/value list, never truncated, matching the expanded native
+ * `code` view. Multiline or escape-heavy strings print as raw text blocks (`| N lines`) so payloads
+ * read as written instead of as escaped JSON.
  */
-export function formatDataExpanded(data: unknown): string {
-  return formatEntry("data: ", data, "").join("\n");
-}
-
-function formatEntry(label: string, value: unknown, indent: string): string[] {
-  if (isRawText(value)) {
-    const lines = value.replace(/\r/g, "").replace(/\t/g, "   ").split("\n");
-    const header = `| ${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
-    return [`${indent}${label}${header}`, ...lines.map((line) => `${indent}${INDENT}${line}`)];
+export function formatDataExpanded(entries: readonly CodemodeDataEntry[]): string {
+  if (entries.length === 0) {
+    return "data: {}";
   }
-  if (value === null || typeof value !== "object" || isEmptyContainer(value)) {
-    return [`${indent}${label}${formatInline(value)}`];
+  const outputLines: string[] = ["data:"];
+  for (const entry of entries) {
+    const label = `${INDENT}${formatKey(entry.name)}: `;
+    if (isRawText(entry.value)) {
+      const lines = entry.value.replace(/\r/g, "").replace(/\t/g, "   ").split("\n");
+      const header = `| ${lines.length} ${lines.length === 1 ? "line" : "lines"}`;
+      outputLines.push(`${label}${header}`);
+      for (const line of lines) {
+        outputLines.push(`${INDENT}${INDENT}${line}`);
+      }
+    } else {
+      outputLines.push(`${label}${JSON.stringify(entry.value)}`);
+    }
   }
-  const childIndent = `${indent}${INDENT}`;
-  const children = formatChildren(value, childIndent);
-  if (label === "- ") {
-    // Compact list item: the first child line shares the dash line.
-    const [first = "", ...rest] = children;
-    return [`${indent}- ${first.slice(childIndent.length)}`, ...rest];
-  }
-  return [`${indent}${label.trimEnd()}`, ...children];
-}
-
-function formatChildren(value: object, indent: string): string[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((item: unknown) => formatEntry("- ", item, indent));
-  }
-  return Object.entries(value).flatMap(([key, item]: [string, unknown]) =>
-    formatEntry(`${PLAIN_KEY.test(key) ? key : JSON.stringify(key)}: `, item, indent),
-  );
-}
-
-function isRawText(value: unknown): value is string {
-  return typeof value === "string" && NEEDS_RAW_TEXT.test(value) && !UNSAFE_CONTROL.test(value);
-}
-
-function isEmptyContainer(value: object): boolean {
-  return Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0;
-}
-
-function formatInline(value: unknown): string {
-  if (Array.isArray(value)) {
-    return "[]";
-  }
-  if (value !== null && typeof value === "object") {
-    return "{}";
-  }
-  return JSON.stringify(value) ?? "undefined";
+  return outputLines.join("\n");
 }
 
 export function wrapCodemodeRenderCall<TDetails, TState>(

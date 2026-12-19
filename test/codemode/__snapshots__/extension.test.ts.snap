@@ -57,7 +57,7 @@ exports[`codemode extension contract matches wrapped tool schema and normalized 
 
 ## Scripts
 
-Separate logic (\`code\`) from payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping. Keep \`code\` and output compact without comments.
+Separate logic (\`code\`) from string payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping. Keep \`code\` and output compact without comments.
 
 A script may start with an options directive. It must be the first line of \`code\`; an options directive anywhere else fails the call before the script runs:
 
@@ -82,7 +82,7 @@ type Base64DataUrl = \`data:\${string};base64,\${string}\`;
 type ImageInput = Base64DataUrl | { image_url: Base64DataUrl } | { type: "image"; data: string; mimeType: string };
 type ApiQuery = string | { query: string; namespace?: string; limit?: number } | { namespace: string };
 
-declare const data: JsonValue | undefined;
+declare const data: Record<string, string>;
 declare const tools: Record<string, (args: Record<string, unknown>) => Promise<unknown>>;
 declare function api(...queries: ApiQuery[]): Promise<string>;
 declare function text(value: unknown): void;
@@ -131,13 +131,33 @@ The store is for small state such as IDs, cursors, or summaries. One value may h
   "parameters": {
     "properties": {
       "code": {
-        "description": "Body of an async function (logic only, no code fence; put payloads in \`data\`).",
+        "description": "Body of an async function (logic only, no code fence; put string payloads in \`data\`).",
         "type": "string",
         "~kind": "String",
       },
       "data": {
-        "description": "Optional JSON value bound to top-level \`const data\` (\`undefined\` if omitted). Pass static payloads (objects, arrays, multiline text, tool arguments) and syntax-sensitive literals (regexes, shell/code snippets, or strings with quotes, backslashes, backticks, newlines, or \`\${...}\`) here.",
-        "~kind": "Unknown",
+        "description": "Optional named strings bound to top-level \`const data: Record<string, string>\` (keyed by \`name\`; \`{}\` when omitted). Pass multiline text, regexes, shell/code snippets, or strings with quotes, backslashes, backticks, newlines, or \`\${...}\` here.",
+        "items": {
+          "properties": {
+            "name": {
+              "minLength": 1,
+              "type": "string",
+              "~kind": "String",
+            },
+            "value": {
+              "type": "string",
+              "~kind": "String",
+            },
+          },
+          "required": [
+            "name",
+            "value",
+          ],
+          "type": "object",
+          "~kind": "Object",
+        },
+        "type": "array",
+        "~kind": "Array",
         "~optional": true,
       },
     },

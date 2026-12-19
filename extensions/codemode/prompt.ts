@@ -2,16 +2,24 @@ import { type Static, Type, type TObject, type TString } from "typebox";
 
 export type NativeCodemodeSchema = TObject<{ code: TString }>;
 
+const CODEMODE_DATA_ENTRY = Type.Object({
+  name: Type.String({ minLength: 1 }),
+  value: Type.String(),
+});
+
+export type CodemodeDataEntry = Static<typeof CODEMODE_DATA_ENTRY>;
+
 export const CODEMODE_DATA_PARAMETERS = Type.Object({
-  code: Type.String({
-    description: "Body of an async function (logic only, no code fence; put payloads in `data`).",
-  }),
   data: Type.Optional(
-    Type.Unknown({
+    Type.Array(CODEMODE_DATA_ENTRY, {
       description:
-        "Optional JSON value bound to top-level `const data` (`undefined` if omitted). Pass static payloads (objects, arrays, multiline text, tool arguments) and syntax-sensitive literals (regexes, shell/code snippets, or strings with quotes, backslashes, backticks, newlines, or `${...}`) here.",
+        "Optional named strings bound to top-level `const data: Record<string, string>` (keyed by `name`; `{}` when omitted). Pass multiline text, regexes, shell/code snippets, or strings with quotes, backslashes, backticks, newlines, or `${...}` here.",
     }),
   ),
+  code: Type.String({
+    description:
+      "Body of an async function (logic only, no code fence; put string payloads in `data`).",
+  }),
 });
 
 export type CodemodeDataInput = Static<typeof CODEMODE_DATA_PARAMETERS>;
@@ -20,7 +28,7 @@ export const CODEMODE_DESCRIPTION = `Run JavaScript in a QuickJS sandbox as the 
 
 ## Scripts
 
-Separate logic (\`code\`) from payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping. Keep \`code\` and output compact without comments.
+Separate logic (\`code\`) from string payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping. Keep \`code\` and output compact without comments.
 
 A script may start with an options directive. It must be the first line of \`code\`; an options directive anywhere else fails the call before the script runs:
 
@@ -45,7 +53,7 @@ type Base64DataUrl = \`data:\${string};base64,\${string}\`;
 type ImageInput = Base64DataUrl | { image_url: Base64DataUrl } | { type: "image"; data: string; mimeType: string };
 type ApiQuery = string | { query: string; namespace?: string; limit?: number } | { namespace: string };
 
-declare const data: JsonValue | undefined;
+declare const data: Record<string, string>;
 declare const tools: Record<string, (args: Record<string, unknown>) => Promise<unknown>>;
 declare function api(...queries: ApiQuery[]): Promise<string>;
 declare function text(value: unknown): void;

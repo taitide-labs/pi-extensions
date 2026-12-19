@@ -67,7 +67,7 @@ function getFirstTool(tools: readonly ToolDefinition[]): ToolDefinition {
 }
 
 describe("codemode extension contract", () => {
-  it("registers a single codemode tool with data parameter and disabled grammar sampling", () => {
+  it("registers a single codemode tool with typed data entries before code and disabled grammar sampling", () => {
     const { tools, events } = captureExtensionRegistration();
 
     expect(tools).toHaveLength(1);
@@ -88,9 +88,9 @@ describe("codemode extension contract", () => {
     };
     expect(parameters.type).toBe("object");
     expect(parameters.required).toEqual(["code"]);
+    expect(Object.keys(parameters.properties)).toEqual(["data", "code"]);
+    expect(parameters.properties.data?.type).toBe("array");
     expect(parameters.properties.code?.type).toBe("string");
-    expect(parameters.properties.data).toBeDefined();
-    expect(parameters.properties.data?.type).toBeUndefined();
   });
 
   it("fully replaces native description and schema while preserving upstream snippet and guidelines", () => {
@@ -108,7 +108,8 @@ describe("codemode extension contract", () => {
     expect(tool.promptGuidelines).toEqual(upstreamTool.promptGuidelines);
     expect(tool.description).toContain("QuickJS sandbox");
     expect(tool.description).toContain("## Scripts");
-    expect(tool.description).toContain("Separate logic (`code`) from payloads (`data`)");
+    expect(tool.description).toContain("Separate logic (`code`) from string payloads (`data`)");
+    expect(tool.description).toContain("declare const data: Record<string, string>;");
     expect(tool.description).toContain("## Globals");
     expect(tool.description).toContain("## Call tools");
     expect(tool.description).toContain("## Find tools");
@@ -116,9 +117,9 @@ describe("codemode extension contract", () => {
     expect(tool.description).not.toContain("When a script does not work as described:");
     expect(tool.description).not.toContain("`models`");
     expect(parameters.properties.code?.description).toBe(
-      "Body of an async function (logic only, no code fence; put payloads in `data`).",
+      "Body of an async function (logic only, no code fence; put string payloads in `data`).",
     );
-    expect(parameters.properties.data?.description).toContain("const data");
+    expect(parameters.properties.data?.description).toContain("const data: Record<string, string>");
   });
 
   it("matches upstream native codemode tool schema and description snapshot", () => {
@@ -132,6 +133,7 @@ describe("codemode extension contract", () => {
     expect(tools).toHaveLength(1);
     expect(normalizeToolSnapshot(getFirstTool(tools))).toMatchSnapshot();
   });
+
   it("notifies once with warning when codemode.json is invalid and falls back safely", () => {
     const dir = mkdtempSync(join(tmpdir(), "pi-codemode-invalid-cfg-"));
     try {
@@ -168,17 +170,34 @@ describe("codemode extension contract", () => {
 });
 
 describe("codemode data rendering helpers", () => {
-  it("formats concise summaries for objects, arrays, and primitives", () => {
-    expect(formatDataSummary({ path: "a.ts", content: "hello" })).toContain("path, content");
-    expect(formatDataSummary([1, 2, 3])).toContain("array(3)");
-    expect(formatDataSummary("short text")).toContain("string");
-    expect(formatDataSummary(null)).toContain("null");
+  it("formats concise summaries for named string entries", () => {
+    expect(formatDataSummary([])).toBe("data: {} (0B)");
+    expect(
+      formatDataSummary([
+        { name: "path", value: "a.ts" },
+        { name: "content", value: "hello" },
+      ]),
+    ).toBe("data: { path, content } (9B)");
+    expect(
+      formatDataSummary([
+        { name: "a", value: "1" },
+        { name: "b", value: "2" },
+        { name: "c", value: "3" },
+        { name: "d", value: "4" },
+        { name: "e", value: "5" },
+      ]),
+    ).toBe("data: { a, b, c, d, +1 } (5B)");
   });
 
-  it("renders the screenshot case as a raw text block without escapes", () => {
+  it("renders multiline strings as raw text blocks without escapes", () => {
     const html =
       '<!DOCTYPE html>\n<html lang="zh-CN">\n<body>\n\t<svg viewBox="0 0 1200 800"></svg>\n</body>\n</html>';
-    expect(formatDataExpanded({ path: "/tmp/pelican.html", html })).toBe(
+    expect(
+      formatDataExpanded([
+        { name: "path", value: "/tmp/pelican.html" },
+        { name: "html", value: html },
+      ]),
+    ).toBe(
       [
         "data:",
         '  path: "/tmp/pelican.html"',
@@ -193,79 +212,37 @@ describe("codemode data rendering helpers", () => {
     );
   });
 
-  it("renders nested multiline strings inside list items", () => {
-    const data = {
-      path: "src/app.ts",
-      edits: [
-        { oldText: 'const re = /"(\\w+)"/g;\nrun(re);', newText: "run(re, { dry: true });" },
-        { oldText: "export {}", newText: "export { run }" },
-      ],
-    };
-    expect(formatDataExpanded(data)).toBe(
-      [
-        "data:",
-        '  path: "src/app.ts"',
-        "  edits:",
-        "    - oldText: | 2 lines",
-        '        const re = /"(\\w+)"/g;',
-        "        run(re);",
-        '      newText: "run(re, { dry: true });"',
-        '    - oldText: "export {}"',
-        '      newText: "export { run }"',
-      ].join("\n"),
-    );
-  });
-
-  it("keeps scalars as JSON literals and prints escape-heavy single lines raw", () => {
-    const data = {
-      regex: '^\\s*"(TODO|FIXME)"',
-      limit: 50,
-      count: "50",
-      dryRun: false,
-      owner: null,
-      "x-y z": [],
-      meta: { authors: {}, matrix: [[1, 2], [3]] },
-    };
-    expect(formatDataExpanded(data)).toBe(
+  it("prints escape-heavy single lines raw and quotes non-identifier entry names", () => {
+    expect(
+      formatDataExpanded([
+        { name: "regex", value: '^\\s*"(TODO|FIXME)"' },
+        { name: "src/a-b.ts", value: "export const ok = true;" },
+        { name: "x-y z", value: "plain" },
+      ]),
+    ).toBe(
       [
         "data:",
         "  regex: | 1 line",
         '    ^\\s*"(TODO|FIXME)"',
-        "  limit: 50",
-        '  count: "50"',
-        "  dryRun: false",
-        "  owner: null",
-        '  "x-y z": []',
-        "  meta:",
-        "    authors: {}",
-        "    matrix:",
-        "      - - 1",
-        "        - 2",
-        "      - - 3",
+        '  "src/a-b.ts": "export const ok = true;"',
+        '  "x-y z": "plain"',
       ].join("\n"),
     );
   });
 
-  it("renders top-level strings, scalars, and arrays", () => {
-    expect(formatDataExpanded('set -e\necho "$f"')).toBe(
-      ["data: | 2 lines", "  set -e", '  echo "$f"'].join("\n"),
-    );
-    expect(formatDataExpanded("plain")).toBe('data: "plain"');
-    expect(formatDataExpanded(null)).toBe("data: null");
-    expect(formatDataExpanded(["a\nb", 1])).toBe(
-      ["data:", "  - | 2 lines", "    a", "    b", "  - 1"].join("\n"),
-    );
+  it("renders empty entry list cleanly", () => {
+    expect(formatDataExpanded([])).toBe("data: {}");
   });
 
   it("keeps strings with terminal control characters escaped", () => {
-    expect(formatDataExpanded({ log: '\u001b[31m"red"\n' })).toBe(
+    expect(formatDataExpanded([{ name: "log", value: '\u001b[31m"red"\n' }])).toBe(
       'data:\n  log: "\\u001b[31m\\"red\\"\\n"',
     );
   });
 
   it("never truncates large payloads, like the expanded code view", () => {
     const html = Array.from({ length: 5000 }, (_, i) => `<p data-i="${i}">row</p>`).join("\n");
-    const lines = formatDataExpanded({ html }).split("\n");
+    const lines = formatDataExpanded([{ name: "html", value: html }]).split("\n");
     expect(lines).toHaveLength(5002);
     expect(lines.at(-1)).toBe('    <p data-i="4999">row</p>');
   });
@@ -279,7 +256,9 @@ describe("codemode data rendering helpers", () => {
       .map((lines) => lines.join("\n"));
     fc.assert(
       fc.property(rawText, (text) => {
-        const [header, ...body] = formatDataExpanded({ text }).split("\n").slice(1);
+        const [header, ...body] = formatDataExpanded([{ name: "text", value: text }])
+          .split("\n")
+          .slice(1);
         expect(header).toBe(`  text: | ${text.split("\n").length} lines`);
         expect(body.map((line) => line.slice(4))).toEqual(text.split("\n"));
       }),
@@ -288,8 +267,8 @@ describe("codemode data rendering helpers", () => {
 
   it("never emits control characters other than newlines", () => {
     fc.assert(
-      fc.property(fc.jsonValue(), fc.string({ unit: "binary" }), (json, text) => {
-        const output = formatDataExpanded({ json, text });
+      fc.property(fc.string({ minLength: 1 }), fc.string({ unit: "binary" }), (name, value) => {
+        const output = formatDataExpanded([{ name, value }]);
         // oxlint-disable-next-line no-control-regex -- asserts that no control characters reach the terminal.
         expect(output).not.toMatch(/[\u0000-\u0009\u000B-\u001F]/);
       }),

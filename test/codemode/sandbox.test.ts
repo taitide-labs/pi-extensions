@@ -97,7 +97,7 @@ async function createCodemodeOnlySession(
 }
 
 describe("codemode extension end-to-end in QuickJS sandbox", () => {
-  it("exposes only codemode to the model and writes unescaped multiline files via data", async () => {
+  it("exposes only codemode to the model and writes unescaped multiline files via typed data entries", async () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();
     const { session, provider } = await createCodemodeOnlySession(cwd, agentDir);
@@ -120,16 +120,14 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
         turn += 1;
         return fauxAssistantMessage([
           fauxToolCall("codemode", {
+            data: [{ name: "nested/output.ts", value: complexFileContent }],
             code: [
               '// @options: {"max_output_tokens": 2000}',
-              "await tools.write({ path: data.path, content: data.content });",
-              "const written = await tools.read({ path: data.path });",
-              "return { matched: written === data.content, length: written.length };",
+              "const path = 'nested/output.ts';",
+              "await tools.write({ path, content: data[path] });",
+              "const written = await tools.read({ path });",
+              "return { matched: written === data[path], length: written.length };",
             ].join("\n"),
-            data: {
-              path: "nested/output.ts",
-              content: complexFileContent,
-            },
           }),
         ]);
       },
@@ -169,7 +167,7 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
     }
   });
 
-  it("keeps data defined as undefined when omitted in a codemode call", async () => {
+  it("keeps data defined as an empty object when omitted in a codemode call", async () => {
     const cwd = createTempDir();
     const agentDir = createTempDir();
     const { session, provider } = await createCodemodeOnlySession(cwd, agentDir);
@@ -177,7 +175,7 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
     provider.setResponses([
       fauxAssistantMessage([
         fauxToolCall("codemode", {
-          code: "return { type: typeof data, isUndefined: data === undefined };",
+          code: "return { type: typeof data, keys: Object.keys(data) };",
         }),
       ]),
       fauxAssistantMessage("done"),
@@ -194,7 +192,7 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
           .map((b) => b.text)
           .join("\n");
         expect(text).toContain("Script completed");
-        expect(text).toContain('{"type":"undefined","isUndefined":true}');
+        expect(text).toContain('{"type":"object","keys":[]}');
       }
     } finally {
       session.dispose();
@@ -235,13 +233,16 @@ describe("codemode extension end-to-end in QuickJS sandbox", () => {
         seenPrompts.push(getCurrentSystemPrompt(context.messages) ?? "");
         return fauxAssistantMessage([
           fauxToolCall("codemode", {
+            data: [
+              { name: "path", value: "collapsed.txt" },
+              { name: "content", value: "from-collapsed-ns" },
+            ],
             code: [
               'const fsDocs = await api("fs");',
               'const editDoc = await api("edit");',
               "await tools.write({ path: data.path, content: data.content });",
               "return { hasEditInFs: fsDocs.includes('edit'), hasWriteInFs: fsDocs.includes('write'), hasEditDoc: editDoc.includes('edit') };",
             ].join("\n"),
-            data: { path: "collapsed.txt", content: "from-collapsed-ns" },
           }),
         ]);
       },
