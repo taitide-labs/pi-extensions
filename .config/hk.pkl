@@ -98,7 +98,7 @@ steps {
     profiles = List("code", "!fmt")
     depends = "typecheck"
     glob = bun_manifests + List("extensions/**/*.ts", "test/**/*.ts")
-    check = "bun test"
+    check = "bun test --only-failures"
   }
 
   ["mise"] = (Builtins.mise) {

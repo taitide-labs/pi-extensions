@@ -61,8 +61,8 @@ jobs:
       - name: Install, typecheck, and test
         run: |
           mise x -- bun install --frozen-lockfile
-          mise x -- bun run typecheck
-          mise x -- bun test
+          mise run typecheck
+          mise run test
       - name: Package npm tarball
         env:
           TAG: ${{ needs.release-please.outputs.tag_name }}
