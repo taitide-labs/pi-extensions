@@ -13,6 +13,8 @@ const INVISIBLE_JUNK_RE = /[\u200B\uFEFF\u2060\u00AD]/g;
 const TRAILING_WHITESPACE_RE = /[ \t]+$/gm;
 const EXCESS_BLANK_LINES_RE = /\n{3,}/g;
 const CLOSING_PUNCT_RE = /^[,.;:!?。，；：！？)\]]/;
+const INLINE_URL_RE = /https?:\/\/[^\s<>`"']+/gi;
+const TRAILING_URL_PUNCT_RE = /[.,;:!?。，；：！？]$/;
 
 // Unambiguous global tracking query parameters (derived from Brave query-filter.json & ClearURLs).
 // Intentionally excludes functional params such as `ref` (e.g. GitHub/GitLab branch refs).
@@ -75,6 +77,81 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isTrackingParam(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lower);
+}
+
+function countChar(text: string, target: string): number {
+  let count = 0;
+  for (const char of text) {
+    if (char === target) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function splitTrailingUrlPunctuation(rawMatch: string): { url: string; trailing: string } {
+  let url = rawMatch;
+  let trailing = "";
+
+  while (url.length > 0) {
+    if (TRAILING_URL_PUNCT_RE.test(url)) {
+      trailing = `${url.slice(-1)}${trailing}`;
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (url.endsWith(")") && countChar(url, ")") > countChar(url, "(")) {
+      trailing = `)${trailing}`;
+      url = url.slice(0, -1);
+      continue;
+    }
+    if (url.endsWith("]") && countChar(url, "]") > countChar(url, "[")) {
+      trailing = `]${trailing}`;
+      url = url.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+
+  return { url, trailing };
+}
+
+function cleanInlineTrackingUrls(text: string): string {
+  return text.replace(INLINE_URL_RE, (match: string) => {
+    if (!match.includes("?")) {
+      return match;
+    }
+    const { url, trailing } = splitTrailingUrlPunctuation(match);
+    if (!url.includes("?")) {
+      return match;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return match;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return match;
+    }
+    const paramsToDelete: string[] = [];
+    for (const param of parsed.searchParams.keys()) {
+      if (isTrackingParam(param)) {
+        paramsToDelete.push(param);
+      }
+    }
+    if (paramsToDelete.length === 0) {
+      return match;
+    }
+    for (const param of paramsToDelete) {
+      parsed.searchParams.delete(param);
+    }
+    return `${parsed.toString()}${trailing}`;
+  });
+}
+
 function stripProtocolTokens(text: string): string {
   return text.replace(
     OPENAI_PROTOCOL_TOKEN_RE,
@@ -102,7 +179,7 @@ function stripProtocolTokens(text: string): string {
 }
 
 export function sanitizeSearchText(raw: string): string {
-  return stripProtocolTokens(raw.replace(/\r\n?/g, "\n"))
+  return cleanInlineTrackingUrls(stripProtocolTokens(raw.replace(/\r\n?/g, "\n")))
     .replace(OPENAI_PUA_SPAN_RE, "")
     .replace(INVISIBLE_JUNK_RE, "")
     .replace(TRAILING_WHITESPACE_RE, "")
@@ -122,8 +199,7 @@ export function cleanSearchUrl(rawUrl: string): string | undefined {
   }
   const paramsToDelete: string[] = [];
   for (const param of parsed.searchParams.keys()) {
-    const lower = param.toLowerCase();
-    if (lower.startsWith("utm_") || TRACKING_QUERY_PARAMS.has(lower)) {
+    if (isTrackingParam(param)) {
       paramsToDelete.push(param);
     }
   }

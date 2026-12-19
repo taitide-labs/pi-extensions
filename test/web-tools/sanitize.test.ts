@@ -33,6 +33,21 @@ describe("alpha/search output sanitization", () => {
     expect(sanitizeSearchText(withNerdFontIcon)).toBe("Branch \uE0A0 main");
   });
 
+  test("strips tracking query params from inline links in output without mutating clean URLs", () => {
+    const dirty =
+      "Read [Holiday Promo](https://help.openai.com/en/articles/20001753?utm_source=openai) and " +
+      "(https://example.com/a?id=42&utm_source=openai&fbclid=xyz). " +
+      "Wiki: [Rust](https://en.wikipedia.org/wiki/Rust_(programming_language)?utm_source=openai). " +
+      "Untouched: https://example.com?ref=main and https://example.com.";
+
+    expect(sanitizeSearchText(dirty)).toBe(
+      "Read [Holiday Promo](https://help.openai.com/en/articles/20001753) and " +
+        "(https://example.com/a?id=42). " +
+        "Wiki: [Rust](https://en.wikipedia.org/wiki/Rust_(programming_language)). " +
+        "Untouched: https://example.com?ref=main and https://example.com.",
+    );
+  });
+
   test("cleans unambiguous tracking parameters without breaking functional params like ref", () => {
     expect(
       cleanSearchUrl(
@@ -46,7 +61,7 @@ describe("alpha/search output sanitization", () => {
 
     const sanitized = sanitizeSearchResponse({
       encrypted_output: "secret_ciphertext",
-      output: "Summary text [wordlim 150]",
+      output: "Summary text [Doc](https://example.com/doc?utm_source=openai) [wordlim 150]",
       results: [
         {
           type: "text_result",
@@ -69,7 +84,7 @@ describe("alpha/search output sanitization", () => {
     });
 
     expect(sanitized).toEqual({
-      output: "Summary text",
+      output: "Summary text [Doc](https://example.com/doc)",
       items: [
         {
           title: "Doc A",
@@ -86,7 +101,7 @@ describe("alpha/search output sanitization", () => {
     expect(normalizeDomainEntry("localhost")).toBeUndefined();
   });
 
-  test("property: sanitizeSearchText is idempotent and leaves zero OpenAI protocol markers", () => {
+  test("property: sanitizeSearchText is idempotent and leaves zero OpenAI protocol markers or tracking params", () => {
     const specialTokenArb = constantFrom(
       "\uE200cite\uE202turn0search0\uE201",
       "\uE200navlist\uE202item\uE201",
@@ -96,6 +111,8 @@ describe("alpha/search output sanitization", () => {
       "[wordlim: 200]",
       "\u200B",
       "\uFEFF",
+      "[link](https://example.com/p?utm_source=openai&id=1)",
+      "https://example.com/q?fbclid=abc",
       "oxlint -c .oxlintrc.json",
       "  indented line",
       "\n\n\n",
@@ -112,6 +129,8 @@ describe("alpha/search output sanitization", () => {
         expect(once).not.toMatch(/[\u200B\uFEFF\u2060\u00AD]/);
         expect(once).not.toMatch(/\[wordlim:?\s*\d+\]/i);
         expect(once).not.toMatch(/【\d+(?::\d+)?†[^】\n]*】/);
+        expect(once).not.toContain("utm_source=");
+        expect(once).not.toContain("fbclid=");
       }),
     );
   });
