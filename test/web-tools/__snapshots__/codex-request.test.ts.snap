@@ -14,7 +14,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots minimal isolated s
       ],
     },
     "id": "00000000-0000-4000-8000-000000000001",
-    "max_output_tokens": 4000,
+    "max_output_tokens": 10000,
     "model": "gpt-6-luna",
     "settings": {
       "allowed_callers": [
@@ -27,7 +27,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots minimal isolated s
     "Accept": "application/json",
     "Authorization": "Bearer <codex-oauth-access-token>",
     "Content-Type": "application/json",
-    "User-Agent": "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+    "User-Agent": "codex_cli_rs/0.179.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
     "chatgpt-account-id": "acct_test_12345",
     "originator": "codex_cli_rs",
   },
@@ -37,7 +37,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots minimal isolated s
 }
 `;
 
-exports[`OpenAI Codex alpha/search request contract snapshots full search request with recencyDays, domains, and depth matches snapshot: full alpha/search request with filters 1`] = `
+exports[`OpenAI Codex alpha/search request contract snapshots full search request with recencyDays, domains, and configured contextSize matches snapshot: full alpha/search request with filters 1`] = `
 {
   "body": {
     "commands": {
@@ -67,7 +67,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots full search reques
     "Accept": "application/json",
     "Authorization": "Bearer <codex-oauth-access-token>",
     "Content-Type": "application/json",
-    "User-Agent": "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+    "User-Agent": "codex_cli_rs/0.179.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
     "chatgpt-account-id": "acct_test_99999",
     "originator": "codex_cli_rs",
   },
@@ -88,7 +88,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots wire HTTP request 
       ],
     },
     "id": "00000000-0000-4000-8000-000000000003",
-    "max_output_tokens": 4000,
+    "max_output_tokens": 10000,
     "model": "gpt-6-luna",
     "settings": {
       "allowed_callers": [
@@ -103,7 +103,7 @@ exports[`OpenAI Codex alpha/search request contract snapshots wire HTTP request 
     "chatgpt-account-id": "acct_wire_001",
     "content-type": "application/json",
     "originator": "codex_cli_rs",
-    "user-agent": "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+    "user-agent": "codex_cli_rs/0.179.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
   },
   "method": "POST",
   "redirect": "error",

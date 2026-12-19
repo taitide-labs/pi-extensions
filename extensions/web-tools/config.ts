@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
+type SearchContextSize = "low" | "medium" | "high";
+
 export interface SearchConfig {
   readonly model?: string;
+  readonly contextSize?: SearchContextSize;
   readonly maxOutputTokens: number;
   readonly timeoutMs: number;
   readonly codexVersion: string;
@@ -32,9 +35,9 @@ export type WebToolsConfigLoadResult =
 
 export const DEFAULT_WEB_TOOLS_CONFIG: WebToolsConfig = {
   search: {
-    maxOutputTokens: 4000,
+    maxOutputTokens: 10_000,
     timeoutMs: 60_000,
-    codexVersion: "0.118.0",
+    codexVersion: "0.179.0",
   },
   fetch: {
     timeoutMs: 15_000,
@@ -79,6 +82,23 @@ function parseBoolean(
   return { ok: true, value };
 }
 
+function isSearchContextSize(value: unknown): value is SearchContextSize {
+  return value === "low" || value === "medium" || value === "high";
+}
+
+function parseSearchContextSize(
+  value: unknown,
+  field: string,
+): { ok: true; value: SearchContextSize | undefined } | { ok: false; error: string } {
+  if (value === undefined) {
+    return { ok: true, value: undefined };
+  }
+  if (!isSearchContextSize(value)) {
+    return { ok: false, error: `${field} must be "low", "medium", or "high"` };
+  }
+  return { ok: true, value };
+}
+
 function parseNonEmptyString(
   value: unknown,
   field: string,
@@ -105,6 +125,11 @@ function parseSearchConfig(
   const model = parseNonEmptyString(raw.model, "search.model");
   if (!model.ok) {
     return model;
+  }
+
+  const contextSize = parseSearchContextSize(raw.contextSize, "search.contextSize");
+  if (!contextSize.ok) {
+    return contextSize;
   }
 
   const maxOutputTokens = parsePositiveInt(
@@ -134,6 +159,7 @@ function parseSearchConfig(
     ok: true,
     value: {
       ...(model.value !== undefined ? { model: model.value } : {}),
+      ...(contextSize.value !== undefined ? { contextSize: contextSize.value } : {}),
       maxOutputTokens: maxOutputTokens.value,
       timeoutMs: timeoutMs.value,
       codexVersion: codexVersion.value ?? DEFAULT_WEB_TOOLS_CONFIG.search.codexVersion,

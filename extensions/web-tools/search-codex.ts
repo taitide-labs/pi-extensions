@@ -12,13 +12,10 @@ const CODEX_ALPHA_SEARCH_URL = "https://chatgpt.com/backend-api/codex/alpha/sear
 const CODEX_ORIGINATOR = "codex_cli_rs";
 const OPENAI_AUTH_CLAIM = "https://api.openai.com/auth";
 
-type SearchDepth = "low" | "medium" | "high";
-
 export interface WebSearchInput {
   readonly queries: readonly string[];
   readonly recencyDays?: number;
   readonly domains?: readonly string[];
-  readonly depth?: SearchDepth;
 }
 
 export interface CodexCredentials {
@@ -193,7 +190,7 @@ export function buildAlphaSearchRequest(
   const settings: Record<string, unknown> = {
     external_web_access: true,
     allowed_callers: ["direct"],
-    ...(input.depth !== undefined ? { search_context_size: input.depth } : {}),
+    ...(config.contextSize !== undefined ? { search_context_size: config.contextSize } : {}),
   };
 
   const body: Record<string, unknown> = {

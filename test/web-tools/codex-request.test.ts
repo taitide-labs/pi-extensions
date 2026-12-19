@@ -47,9 +47,9 @@ const FIXED_ENV: CodexEnvironment = {
 
 const BASE_CONFIG: SearchConfig = {
   model: "gpt-6-luna",
-  maxOutputTokens: 4000,
+  maxOutputTokens: 10_000,
   timeoutMs: 60_000,
-  codexVersion: "0.118.0",
+  codexVersion: "0.179.0",
 };
 
 describe("OpenAI Codex alpha/search request contract snapshots", () => {
@@ -79,16 +79,15 @@ describe("OpenAI Codex alpha/search request contract snapshots", () => {
     ]);
   });
 
-  test("full search request with recencyDays, domains, and depth matches snapshot", () => {
+  test("full search request with recencyDays, domains, and configured contextSize matches snapshot", () => {
     const token = makeFakeCodexJwt("acct_test_99999");
     const request = buildAlphaSearchRequest(
       {
         queries: ["Rust 2024 edition release notes"],
         recencyDays: 30,
         domains: ["https://blog.rust-lang.org/2025/", "doc.rust-lang.org", "blog.rust-lang.org"],
-        depth: "high",
       },
-      { ...BASE_CONFIG, maxOutputTokens: 6000 },
+      { ...BASE_CONFIG, contextSize: "high", maxOutputTokens: 6000 },
       { accessToken: token, accountId: "acct_test_99999" },
       { requestId: "00000000-0000-4000-8000-000000000002", env: FIXED_ENV },
     );
@@ -187,8 +186,8 @@ describe("OpenAI Codex alpha/search request contract snapshots", () => {
   });
 
   test("User-Agent aligns with Codex CLI format", () => {
-    expect(buildCodexUserAgent("0.118.0", FIXED_ENV)).toBe(
-      "codex_cli_rs/0.118.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
+    expect(buildCodexUserAgent("0.179.0", FIXED_ENV)).toBe(
+      "codex_cli_rs/0.179.0 (Mac OS 24.3.0; aarch64) ghostty/1.1.0",
     );
   });
 

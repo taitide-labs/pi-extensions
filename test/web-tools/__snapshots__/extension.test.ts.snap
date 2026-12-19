@@ -8,28 +8,6 @@ exports[`web-tools extension integration registered tool schemas and description
   "name": "web_search",
   "parameters": {
     "properties": {
-      "depth": {
-        "anyOf": [
-          {
-            "const": "low",
-            "type": "string",
-            "~kind": "Literal",
-          },
-          {
-            "const": "medium",
-            "type": "string",
-            "~kind": "Literal",
-          },
-          {
-            "const": "high",
-            "type": "string",
-            "~kind": "Literal",
-          },
-        ],
-        "description": "Search context breadth.",
-        "~kind": "Union",
-        "~optional": true,
-      },
       "domains": {
         "description": "Restrict results to specific domains, e.g. ["docs.rs", "github.com"].",
         "items": {

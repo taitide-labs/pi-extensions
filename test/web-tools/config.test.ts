@@ -13,9 +13,10 @@ describe("web-tools config parsing & loading", () => {
     const result = parseWebToolsConfig({
       search: {
         model: "gpt-6-luna",
-        maxOutputTokens: 5000,
+        contextSize: "high",
+        maxOutputTokens: 12_000,
         timeoutMs: 45_000,
-        codexVersion: "0.120.0",
+        codexVersion: "0.180.0",
       },
       fetch: {
         timeoutMs: 20_000,
@@ -29,9 +30,10 @@ describe("web-tools config parsing & loading", () => {
       config: {
         search: {
           model: "gpt-6-luna",
-          maxOutputTokens: 5000,
+          contextSize: "high",
+          maxOutputTokens: 12_000,
           timeoutMs: 45_000,
-          codexVersion: "0.120.0",
+          codexVersion: "0.180.0",
         },
         fetch: {
           timeoutMs: 20_000,
@@ -46,6 +48,7 @@ describe("web-tools config parsing & loading", () => {
     expect(parseWebToolsConfig("bad").ok).toBe(false);
     expect(parseWebToolsConfig({ search: { maxOutputTokens: 0 } }).ok).toBe(false);
     expect(parseWebToolsConfig({ search: { model: "   " } }).ok).toBe(false);
+    expect(parseWebToolsConfig({ search: { contextSize: "extreme" } }).ok).toBe(false);
     expect(parseWebToolsConfig({ fetch: { maxBytes: -1 } }).ok).toBe(false);
     expect(parseWebToolsConfig({ fetch: { allowPrivateNetwork: "true" } }).ok).toBe(false);
   });

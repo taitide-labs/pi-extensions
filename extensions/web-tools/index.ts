@@ -41,11 +41,6 @@ const WEB_SEARCH_PARAMETERS = Type.Object({
       description: 'Restrict results to specific domains, e.g. ["docs.rs", "github.com"].',
     }),
   ),
-  depth: Type.Optional(
-    Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")], {
-      description: "Search context breadth.",
-    }),
-  ),
 });
 
 const WEB_FETCH_PARAMETERS = Type.Object({
@@ -99,7 +94,6 @@ export function createWebToolsExtension(options?: WebToolsExtensionOptions): Ext
             queries: params.queries,
             recencyDays: params.recencyDays,
             domains: params.domains,
-            depth: params.depth,
           },
           config.search,
           ctx.modelRegistry,
