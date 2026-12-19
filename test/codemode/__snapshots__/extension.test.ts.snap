@@ -57,7 +57,7 @@ exports[`codemode extension contract matches wrapped tool schema and normalized 
 
 ## Scripts
 
-Keep \`code\` and output compact without comments; separate logic (\`code\`) from payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping.
+Separate logic (\`code\`) from payloads (\`data\`) to avoid nested JSON/JS/embedded-syntax escaping. Keep \`code\` and output compact without comments.
 
 A script may start with an options directive. It must be the first line of \`code\`; an options directive anywhere else fails the call before the script runs:
 
@@ -93,7 +93,7 @@ declare function load(key: string): JsonValue | undefined;
 declare function exit(): never;
 \`\`\`
 
-- \`text(value)\`: appends a text item to the output (may be called multiple times). Strings are added as is, other values as JSON.
+- \`text(value)\`: appends a text item to the output (may be called multiple times). Strings are added raw; other values are JSON-serialized (escaping newlines and quotes), so emit multiline string fields via separate \`text()\` calls instead of returning a wrapper object.
 - Top-level \`return value\`: ends the script and appends any non-\`undefined\` value like \`text(value)\`.
 - \`image(value)\`: appends an image (PNG, JPEG, GIF, or WebP; remote URLs are not supported). Each image is also saved to a temp file, and the result names the path before the image.
 - \`console.log(...)\`: appends a log line with arguments joined by spaces; \`info\`, \`warn\`, \`error\`, and \`debug\` behave the same.
@@ -131,7 +131,7 @@ The store is for small state such as IDs, cursors, or summaries. One value may h
   "parameters": {
     "properties": {
       "code": {
-        "description": "Body of an async function (no code fence).",
+        "description": "Body of an async function (logic only, no code fence; put payloads in \`data\`).",
         "type": "string",
         "~kind": "String",
       },

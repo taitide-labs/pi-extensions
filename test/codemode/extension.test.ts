@@ -108,7 +108,7 @@ describe("codemode extension contract", () => {
     expect(tool.promptGuidelines).toEqual(upstreamTool.promptGuidelines);
     expect(tool.description).toContain("QuickJS sandbox");
     expect(tool.description).toContain("## Scripts");
-    expect(tool.description).toContain("separate logic (`code`) from payloads (`data`)");
+    expect(tool.description).toContain("Separate logic (`code`) from payloads (`data`)");
     expect(tool.description).toContain("## Globals");
     expect(tool.description).toContain("## Call tools");
     expect(tool.description).toContain("## Find tools");
@@ -116,7 +116,7 @@ describe("codemode extension contract", () => {
     expect(tool.description).not.toContain("When a script does not work as described:");
     expect(tool.description).not.toContain("`models`");
     expect(parameters.properties.code?.description).toBe(
-      "Body of an async function (no code fence).",
+      "Body of an async function (logic only, no code fence; put payloads in `data`).",
     );
     expect(parameters.properties.data?.description).toContain("const data");
   });
