@@ -8,18 +8,40 @@ import {
 } from "@/web-tools/search-sanitize.ts";
 
 describe("alpha/search output sanitization", () => {
-  test("removes PUA citation blocks, CJK brackets, wordlim tags (with or without colon), turn ref IDs, and zero-width chars", () => {
+  test("surgically strips OpenAI protocol markers and invisible junk without touching code, indentation, or punctuation", () => {
     const dirty =
-      "Hello\u200B world \uE200cite\uE202turn0search0\uE202turn0search2\uE201! " +
-      "See【1†source】 [wordlim: 200] [wordlim 150] [turn1fetch3] \uE203extra\uFEFF.\n\n\n\nSecond paragraph.";
+      "Oxlint (https://oxc.rs)\n" +
+      "\uE200cite\uE202turn0search0\uE202turn0search2\uE201 [wordlim: 200] Crawled: yesterday; " +
+      "run `oxlint --type-aware -c .oxlintrc.json` and `git add .`.\n\n" +
+      "# Heading \u200B\n\n" +
+      '```json\n{\n  "options": {\n    "typeAware": true\n  }\n}\n```\n\n' +
+      "  * nested item with ZWJ emoji 👨‍👩‍👧‍👦 and \uE203cited span\uE204【1:2†source】\uFEFF\n\n\n\n" +
+      "Discussion of turn0search0 literal stays intact.";
 
-    expect(sanitizeSearchText(dirty)).toBe("Hello world! See extra.\n\nSecond paragraph.");
+    expect(sanitizeSearchText(dirty)).toBe(
+      "Oxlint (https://oxc.rs)\n" +
+        "Crawled: yesterday; run `oxlint --type-aware -c .oxlintrc.json` and `git add .`.\n\n" +
+        "# Heading\n\n" +
+        '```json\n{\n  "options": {\n    "typeAware": true\n  }\n}\n```\n\n' +
+        "  * nested item with ZWJ emoji 👨‍👩‍👧‍👦 and cited span\n\n" +
+        "Discussion of turn0search0 literal stays intact.",
+    );
   });
 
-  test("cleans tracking query parameters and deduplicates URLs", () => {
-    expect(cleanSearchUrl("https://example.com/a?utm_source=openai&id=42&fbclid=xyz")).toBe(
-      "https://example.com/a?id=42",
-    );
+  test("preserves non-OpenAI PUA glyphs such as icon fonts", () => {
+    const withNerdFontIcon = "Branch \uE0A0 main";
+    expect(sanitizeSearchText(withNerdFontIcon)).toBe("Branch \uE0A0 main");
+  });
+
+  test("cleans unambiguous tracking parameters without breaking functional params like ref", () => {
+    expect(
+      cleanSearchUrl(
+        "https://example.com/a?utm_source=openai&utm_id=1&id=42&fbclid=xyz&trk=pulse&srsltid=abc&mc_cid=9",
+      ),
+    ).toBe("https://example.com/a?id=42");
+    expect(
+      cleanSearchUrl("https://api.github.com/repos/org/repo/contents/README.md?ref=main"),
+    ).toBe("https://api.github.com/repos/org/repo/contents/README.md?ref=main");
     expect(cleanSearchUrl("javascript:alert(1)")).toBeUndefined();
 
     const sanitized = sanitizeSearchResponse({
@@ -64,19 +86,18 @@ describe("alpha/search output sanitization", () => {
     expect(normalizeDomainEntry("localhost")).toBeUndefined();
   });
 
-  test("property: sanitizeSearchText is idempotent and leaves zero PUA / zero-width / wordlim / turn refs", () => {
+  test("property: sanitizeSearchText is idempotent and leaves zero OpenAI protocol markers", () => {
     const specialTokenArb = constantFrom(
       "\uE200cite\uE202turn0search0\uE201",
       "\uE200navlist\uE202item\uE201",
-      "\uE205",
+      "\uE203quoted\uE204",
       "【3:2†source】",
       "[wordlim 200]",
       "[wordlim: 200]",
-      "[turn0search1]",
-      "turn2fetch4",
       "\u200B",
       "\uFEFF",
-      "plain text",
+      "oxlint -c .oxlintrc.json",
+      "  indented line",
       "\n\n\n",
     );
 
@@ -86,11 +107,11 @@ describe("alpha/search output sanitization", () => {
         const once = sanitizeSearchText(input);
         const twice = sanitizeSearchText(once);
         expect(twice).toBe(once);
-        expect(once).not.toMatch(/[\uE000-\uF8FF]/);
-        expect(once).not.toMatch(/[\u200B-\u200D\uFEFF\u2060\u00AD]/);
+        expect(once).not.toMatch(/\uE200[\w-]+(?:\uE202[^\uE201\uE202\n]*)*\uE201/);
+        expect(once).not.toMatch(/[\uE203\uE204]/);
+        expect(once).not.toMatch(/[\u200B\uFEFF\u2060\u00AD]/);
         expect(once).not.toMatch(/\[wordlim:?\s*\d+\]/i);
-        expect(once).not.toMatch(/turn\d+(?:search|fetch|view|academia|news|image)\d+/);
-        expect(once).not.toMatch(/【\d+(?::\d+)?†[^】]*】/);
+        expect(once).not.toMatch(/【\d+(?::\d+)?†[^】\n]*】/);
       }),
     );
   });

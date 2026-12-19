@@ -1,0 +1,204 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`web-tools extension integration registered tool schemas and descriptions match snapshot: web_search tool definition 1`] = `
+{
+  "description": "Search the web and return Markdown results with source links.",
+  "executionMode": "parallel",
+  "label": "Web Search",
+  "name": "web_search",
+  "parameters": {
+    "properties": {
+      "depth": {
+        "anyOf": [
+          {
+            "const": "low",
+            "type": "string",
+            "~kind": "Literal",
+          },
+          {
+            "const": "medium",
+            "type": "string",
+            "~kind": "Literal",
+          },
+          {
+            "const": "high",
+            "type": "string",
+            "~kind": "Literal",
+          },
+        ],
+        "description": "Search context breadth.",
+        "~kind": "Union",
+        "~optional": true,
+      },
+      "domains": {
+        "description": "Restrict results to specific domains, e.g. ["docs.rs", "github.com"].",
+        "items": {
+          "minLength": 1,
+          "type": "string",
+          "~kind": "String",
+        },
+        "type": "array",
+        "~kind": "Array",
+        "~optional": true,
+      },
+      "queries": {
+        "description": "1 to 4 search queries to run together.",
+        "items": {
+          "minLength": 1,
+          "type": "string",
+          "~kind": "String",
+        },
+        "maxItems": 4,
+        "minItems": 1,
+        "type": "array",
+        "~kind": "Array",
+      },
+      "recencyDays": {
+        "description": "Restrict results to the last N days.",
+        "minimum": 1,
+        "type": "integer",
+        "~kind": "Integer",
+        "~optional": true,
+      },
+      "summarize": {
+        "description": "Summarize results instead of returning raw output (overrides default setting).",
+        "type": "boolean",
+        "~kind": "Boolean",
+        "~optional": true,
+      },
+    },
+    "required": [
+      "queries",
+    ],
+    "type": "object",
+    "~kind": "Object",
+  },
+  "promptGuidelines": undefined,
+  "promptSnippet": "Search the web and return Markdown results with sources",
+}
+`;
+
+exports[`web-tools extension integration registered tool schemas and descriptions match snapshot: fetch_content tool definition 1`] = `
+{
+  "description": "Fetch a web page as Markdown, or answer a prompt from its content.",
+  "executionMode": "parallel",
+  "label": "Fetch Content",
+  "name": "fetch_content",
+  "parameters": {
+    "properties": {
+      "prompt": {
+        "description": "Question or extraction instruction to answer from the fetched page.",
+        "minLength": 1,
+        "type": "string",
+        "~kind": "String",
+        "~optional": true,
+      },
+      "url": {
+        "description": "HTTP or HTTPS URL to fetch.",
+        "minLength": 1,
+        "type": "string",
+        "~kind": "String",
+      },
+    },
+    "required": [
+      "url",
+    ],
+    "type": "object",
+    "~kind": "Object",
+  },
+  "promptGuidelines": undefined,
+  "promptSnippet": "Fetch a URL as Markdown or answer a prompt from its content",
+}
+`;
+
+exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: web_search raw output blocks 1`] = `
+[
+  {
+    "text": 
+"Bun 1.4.5 ships built-in snapshot testing.
+
+## Sources
+
+1. [Bun Test Snapshots](https://bun.sh/docs/test/snapshots) (2026-10-01)"
+,
+    "type": "text",
+  },
+]
+`;
+
+exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: web_search summarized output blocks 1`] = `
+[
+  {
+    "text": 
+"Bun 1.4.5 includes built-in snapshot testing.
+
+## Sources
+
+- [Bun Test Snapshots](https://bun.sh/docs/test/snapshots)"
+,
+    "type": "text",
+  },
+]
+`;
+
+exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: fetch_content raw output blocks 1`] = `
+[
+  {
+    "text": 
+"url: https://example.com/pricing
+title: Pricing
+
+# Pricing
+
+Pro plan costs $20/month."
+,
+    "type": "text",
+  },
+]
+`;
+
+exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: fetch_content truncated output blocks 1`] = `
+[
+  {
+    "text": 
+"url: https://example.com/long
+title: Guide
+
+# Guide
+
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+Line of documentation content.
+
+[Showing lines 1-17 of 42. Full output: /tmp/pi-fetch-snapshot.md]"
+,
+    "type": "text",
+  },
+]
+`;
+
+exports[`web-tools extension integration tool output block shapes match snapshot for raw, truncated, and summarized modes: fetch_content summarized output blocks 1`] = `
+[
+  {
+    "text": 
+"url: https://example.com/pricing
+title: Pricing
+
+The Pro plan costs $20/month."
+,
+    "type": "text",
+  },
+]
+`;

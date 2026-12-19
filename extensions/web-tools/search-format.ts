@@ -1,14 +1,17 @@
 import type { TextContent } from "@earendil-works/pi-ai";
 import type { CleanSearchResult } from "./search-sanitize.ts";
 
-function formatSearchItemsMarkdown(result: CleanSearchResult): string {
+const SUMMARY_SNIPPET_WITH_OUTPUT_CHARS = 300;
+const SUMMARY_SNIPPET_WITHOUT_OUTPUT_CHARS = 800;
+
+function formatSourceLinks(result: CleanSearchResult, includeSnippet: boolean): string {
   if (result.items.length === 0) {
     return "";
   }
   return result.items
     .map((item, index) => {
       const header = `${index + 1}. [${item.title}](${item.url})${item.publishedAt ? ` (${item.publishedAt})` : ""}`;
-      return item.snippet ? `${header}\n   ${item.snippet}` : header;
+      return includeSnippet && item.snippet ? `${header}\n   ${item.snippet}` : header;
     })
     .join("\n\n");
 }
@@ -17,27 +20,25 @@ export function buildSearchContentBlocks(
   result: CleanSearchResult,
   summaryMarkdown?: string,
 ): TextContent[] {
-  const blocks: TextContent[] = [];
-
   if (summaryMarkdown) {
-    blocks.push({ type: "text", text: summaryMarkdown });
-  } else if (result.output) {
-    blocks.push({ type: "text", text: result.output });
+    return [{ type: "text", text: summaryMarkdown }];
   }
 
-  const sourcesMarkdown = formatSearchItemsMarkdown(result);
+  const parts: string[] = [];
+  if (result.output) {
+    parts.push(result.output);
+  }
+
+  const sourcesMarkdown = formatSourceLinks(result, !result.output);
   if (sourcesMarkdown) {
-    blocks.push({
-      type: "text",
-      text: blocks.length > 0 ? `## Sources\n\n${sourcesMarkdown}` : sourcesMarkdown,
-    });
+    parts.push(parts.length > 0 ? `## Sources\n\n${sourcesMarkdown}` : sourcesMarkdown);
   }
 
-  if (blocks.length === 0) {
-    blocks.push({ type: "text", text: "No search results returned." });
+  if (parts.length === 0) {
+    return [{ type: "text", text: "No search results returned." }];
   }
 
-  return blocks;
+  return [{ type: "text", text: parts.join("\n\n") }];
 }
 
 export function buildSearchSummaryInput(result: CleanSearchResult): string {
@@ -45,8 +46,23 @@ export function buildSearchSummaryInput(result: CleanSearchResult): string {
   if (result.output) {
     parts.push(`## Raw Search Output\n\n${result.output}`);
   }
-  const sources = formatSearchItemsMarkdown(result);
-  if (sources) {
+  if (result.items.length > 0) {
+    const snippetLimit = result.output
+      ? SUMMARY_SNIPPET_WITH_OUTPUT_CHARS
+      : SUMMARY_SNIPPET_WITHOUT_OUTPUT_CHARS;
+    const sources = result.items
+      .map((item, index) => {
+        const header = `${index + 1}. ${item.title} — ${item.url}${item.publishedAt ? ` (${item.publishedAt})` : ""}`;
+        if (!item.snippet) {
+          return header;
+        }
+        const snippet =
+          item.snippet.length <= snippetLimit
+            ? item.snippet
+            : `${item.snippet.slice(0, snippetLimit - 1)}…`;
+        return `${header}\n   ${snippet}`;
+      })
+      .join("\n\n");
     parts.push(`## Sources\n\n${sources}`);
   }
   return parts.join("\n\n");

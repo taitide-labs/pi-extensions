@@ -4,11 +4,17 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 export type SummaryThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
-export interface ModelSelector {
-  readonly provider: string;
-  readonly id: string;
-  readonly thinkingLevel?: SummaryThinkingLevel;
-}
+export type ModelSelector =
+  | {
+      readonly kind: "current";
+      readonly thinkingLevel?: SummaryThinkingLevel;
+    }
+  | {
+      readonly kind: "explicit";
+      readonly provider: string;
+      readonly id: string;
+      readonly thinkingLevel?: SummaryThinkingLevel;
+    };
 
 interface SearchAutoSummaryConfig {
   readonly enabled: boolean;
@@ -28,6 +34,7 @@ export interface FetchConfig {
   readonly timeoutMs: number;
   readonly maxBytes: number;
   readonly maxChars: number;
+  readonly allowPrivateNetwork: boolean;
   readonly summaryModel?: ModelSelector;
   readonly summaryMaxOutputTokens: number;
 }
@@ -61,6 +68,7 @@ export const DEFAULT_WEB_TOOLS_CONFIG: WebToolsConfig = {
     timeoutMs: 15_000,
     maxBytes: 5 * 1024 * 1024,
     maxChars: 30_000,
+    allowPrivateNetwork: false,
     summaryMaxOutputTokens: 2000,
   },
 };
@@ -101,6 +109,20 @@ function parsePositiveInt(
   return { ok: true, value };
 }
 
+function parseBoolean(
+  value: unknown,
+  field: string,
+  fallback: boolean,
+): { ok: true; value: boolean } | { ok: false; error: string } {
+  if (value === undefined) {
+    return { ok: true, value: fallback };
+  }
+  if (typeof value !== "boolean") {
+    return { ok: false, error: `${field} must be a boolean` };
+  }
+  return { ok: true, value };
+}
+
 function parseNonEmptyString(
   value: unknown,
   field: string,
@@ -122,7 +144,10 @@ export function parseModelSelector(
     return { ok: true, value: undefined };
   }
   if (typeof value !== "string" || value.trim().length === 0) {
-    return { ok: false, error: `${field} must be a "provider/model-id[:thinking]" string` };
+    return {
+      ok: false,
+      error: `${field} must be a "provider/model-id[:thinking]" or "current[:thinking]" string`,
+    };
   }
   const trimmed = value.trim();
   const colonIndex = trimmed.lastIndexOf(":");
@@ -135,16 +160,26 @@ export function parseModelSelector(
       thinkingLevel = suffix;
     }
   }
+  if (base === "current") {
+    return {
+      ok: true,
+      value: {
+        kind: "current",
+        ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+      },
+    };
+  }
   const slashIndex = base.indexOf("/");
   if (slashIndex <= 0 || slashIndex >= base.length - 1) {
     return {
       ok: false,
-      error: `${field} must use "provider/model-id" (optional ":thinking") format`,
+      error: `${field} must use "provider/model-id" or "current" (optional ":thinking") format`,
     };
   }
   return {
     ok: true,
     value: {
+      kind: "explicit",
       provider: base.slice(0, slashIndex),
       id: base.slice(slashIndex + 1),
       ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
@@ -162,12 +197,13 @@ function parseAutoSummaryConfig(
     return { ok: false, error: "search.autoSummary must be an object" };
   }
 
-  let enabled = DEFAULT_WEB_TOOLS_CONFIG.search.autoSummary.enabled;
-  if (raw.enabled !== undefined) {
-    if (typeof raw.enabled !== "boolean") {
-      return { ok: false, error: "search.autoSummary.enabled must be a boolean" };
-    }
-    enabled = raw.enabled;
+  const enabled = parseBoolean(
+    raw.enabled,
+    "search.autoSummary.enabled",
+    DEFAULT_WEB_TOOLS_CONFIG.search.autoSummary.enabled,
+  );
+  if (!enabled.ok) {
+    return enabled;
   }
 
   const model = parseModelSelector(raw.model, "search.autoSummary.model");
@@ -187,7 +223,7 @@ function parseAutoSummaryConfig(
   return {
     ok: true,
     value: {
-      enabled,
+      enabled: enabled.value,
       ...(model.value !== undefined ? { model: model.value } : {}),
       maxOutputTokens: maxOutputTokens.value,
     },
@@ -286,6 +322,15 @@ function parseFetchConfig(
     return maxChars;
   }
 
+  const allowPrivateNetwork = parseBoolean(
+    raw.allowPrivateNetwork,
+    "fetch.allowPrivateNetwork",
+    DEFAULT_WEB_TOOLS_CONFIG.fetch.allowPrivateNetwork,
+  );
+  if (!allowPrivateNetwork.ok) {
+    return allowPrivateNetwork;
+  }
+
   const summaryModel = parseModelSelector(raw.summaryModel, "fetch.summaryModel");
   if (!summaryModel.ok) {
     return summaryModel;
@@ -306,6 +351,7 @@ function parseFetchConfig(
       timeoutMs: timeoutMs.value,
       maxBytes: maxBytes.value,
       maxChars: maxChars.value,
+      allowPrivateNetwork: allowPrivateNetwork.value,
       ...(summaryModel.value !== undefined ? { summaryModel: summaryModel.value } : {}),
       summaryMaxOutputTokens: summaryMaxOutputTokens.value,
     },
